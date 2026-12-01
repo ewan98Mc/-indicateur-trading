@@ -69,12 +69,12 @@ Un OB gagne **une étoile par confluence** :
 
 ## Agents IA (Claude Code)
 
-Le dossier [`.claude/agents/`](.claude/agents/) contient des assistants spécialisés que Claude Code utilise automatiquement, ou que tu peux appeler par leur nom (ex. *« utilise l'agent risk-manager pour… »*) :
+Le dossier [`.claude/agents/`](.claude/agents/) contient une petite équipe d'assistants que Claude Code utilise automatiquement, ou que tu peux appeler par leur nom (ex. *« utilise le sous-chef pour… »*) :
 
 | Agent | Rôle |
 |-------|------|
-| `pine-script-dev` | Coder, corriger et améliorer les indicateurs Pine Script v6 |
-| `strategie-backtest` | Transformer une idée en règles précises et en stratégie backtestable |
-| `risk-manager` | Taille de position, plan de risque, prop firms, analyse du journal |
-| `business-coach` | Business plan, validation d'idée, prix, plan d'action |
-| `createur-contenu` | Publication TradingView, page de vente, posts réseaux sociaux |
+| `sous-chef` | Découpe un objectif en missions et dit quel agent fait quoi, avec un brief pour chacun |
+| `trader` | Indicateurs Pine Script v6, stratégies backtestables, gestion du risque |
+| `video-tiktok-youtube` | Idées, scripts, prompts pour les IA vidéo, légendes, hashtags et publication TikTok / YouTube Shorts |
+
+Dans Claude Code, un agent ne peut pas en lancer un autre : le sous-chef prépare le plan, puis Claude transmet chaque mission au bon agent.
