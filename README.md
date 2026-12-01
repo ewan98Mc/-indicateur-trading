@@ -66,3 +66,15 @@ Un OB gagne **une étoile par confluence** :
 - **N'importe quel appel de fonction alert()** : message détaillé avec le ticker, les étoiles, l'unité de temps et la zone de prix.
 
 > ⚠️ Les étoiles mesurent la **confluence**, elles ne garantissent pas un rebond. Garde toujours ta propre analyse et ta gestion du risque.
+
+## Agents IA (Claude Code)
+
+Le dossier [`.claude/agents/`](.claude/agents/) contient des assistants spécialisés que Claude Code utilise automatiquement, ou que tu peux appeler par leur nom (ex. *« utilise l'agent risk-manager pour… »*) :
+
+| Agent | Rôle |
+|-------|------|
+| `pine-script-dev` | Coder, corriger et améliorer les indicateurs Pine Script v6 |
+| `strategie-backtest` | Transformer une idée en règles précises et en stratégie backtestable |
+| `risk-manager` | Taille de position, plan de risque, prop firms, analyse du journal |
+| `business-coach` | Business plan, validation d'idée, prix, plan d'action |
+| `createur-contenu` | Publication TradingView, page de vente, posts réseaux sociaux |
