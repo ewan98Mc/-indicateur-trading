@@ -75,6 +75,9 @@ Le dossier [`.claude/agents/`](.claude/agents/) contient une petite équipe d'as
 |-------|------|
 | `sous-chef` | Découpe un objectif en missions et dit quel agent fait quoi, avec un brief pour chacun |
 | `trader` | Indicateurs Pine Script v6, stratégies backtestables, gestion du risque |
-| `video-tiktok-youtube` | Idées, scripts, prompts pour les IA vidéo, légendes, hashtags et publication TikTok / YouTube Shorts |
+| `scenariste` | Idées, histoires, accroches et scripts avec voix off |
+| `production-video` | Découpage, prompts pour les IA vidéo, voix off naturelle |
+| `monteur-video` | Montage des clips (trading, gaming…) avec ffmpeg, export TikTok / YouTube |
+| `publication` | Légendes, hashtags, calendrier et posts TikTok / YouTube à heure précise |
 
 Dans Claude Code, un agent ne peut pas en lancer un autre : le sous-chef prépare le plan, puis Claude transmet chaque mission au bon agent.
