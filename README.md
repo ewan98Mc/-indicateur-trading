@@ -74,6 +74,7 @@ Le dossier [`.claude/agents/`](.claude/agents/) contient une petite équipe d'as
 | Agent | Rôle |
 |-------|------|
 | `sous-chef` | Découpe un objectif en missions et dit quel agent fait quoi, avec un brief pour chacun |
+| `obsidian` | Deuxième cerveau : gère le coffre Obsidian (notes, liens, modèles, journal de trading) |
 | `trader` | Indicateurs Pine Script v6, stratégies backtestables, gestion du risque |
 | `scenariste` | Idées, histoires, accroches et scripts avec voix off |
 | `production-video` | Découpage, prompts pour les IA vidéo, voix off naturelle |
