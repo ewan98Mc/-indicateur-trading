@@ -66,3 +66,19 @@ Un OB gagne **une étoile par confluence** :
 - **N'importe quel appel de fonction alert()** : message détaillé avec le ticker, les étoiles, l'unité de temps et la zone de prix.
 
 > ⚠️ Les étoiles mesurent la **confluence**, elles ne garantissent pas un rebond. Garde toujours ta propre analyse et ta gestion du risque.
+
+## Agents IA (Claude Code)
+
+Le dossier [`.claude/agents/`](.claude/agents/) contient une petite équipe d'assistants que Claude Code utilise automatiquement, ou que tu peux appeler par leur nom (ex. *« utilise le sous-chef pour… »*) :
+
+| Agent | Rôle |
+|-------|------|
+| `sous-chef` | Découpe un objectif en missions et dit quel agent fait quoi, avec un brief pour chacun |
+| `obsidian` | Deuxième cerveau : gère le coffre Obsidian (notes, liens, modèles, journal de trading) |
+| `trader` | Indicateurs Pine Script v6, stratégies backtestables, gestion du risque |
+| `scenariste` | Idées, histoires, accroches et scripts avec voix off |
+| `production-video` | Découpage, prompts pour les IA vidéo, voix off naturelle |
+| `monteur-video` | Montage des clips (trading, gaming…) avec ffmpeg, export TikTok / YouTube |
+| `publication` | Légendes, hashtags, calendrier et posts TikTok / YouTube à heure précise |
+
+Dans Claude Code, un agent ne peut pas en lancer un autre : le sous-chef prépare le plan, puis Claude transmet chaque mission au bon agent.
