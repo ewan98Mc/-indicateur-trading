@@ -25,6 +25,8 @@ body{font:13px/1.45 "JetBrains Mono",ui-monospace,Menlo,monospace;overflow-x:cli
 .kpis{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto}
 .k b{display:block;font-size:17px;white-space:nowrap}.k span{color:var(--mut);font-size:11px}
 .clock{font-size:20px;font-weight:800;white-space:nowrap}
+.banner{padding:8px 16px;font:800 13px/1.3 Inter,sans-serif;text-align:center}
+.banner.demo{background:var(--gold);color:#06090f}.banner.live{background:#0d3b2a;color:var(--up)}.banner.stale{background:var(--dn);color:#06090f}
 .tape{overflow:hidden;border-bottom:1px solid var(--edge);white-space:nowrap;background:#080d16}
 .tape div{display:inline-block;padding:6px 0;animation:mq 60s linear infinite}
 .tape i{font-style:normal;margin-right:34px;color:var(--mut)}.tape i b{color:var(--ink);font-weight:600}
@@ -74,8 +76,9 @@ button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px so
 </style>
 </head>
 <body>
+<div id="banner" class="banner demo">MODE DÉMO : données simulées, ce n'est pas ton compte MT5. Lance serve.py sur le Mac pour voir le vrai compte.</div>
 <header class="top">
-  <div class="brand"><div class="logo">S</div><div>SMCT // Trading System<br><small>XAUUSD · équipe de 4 bots · démo</small></div></div>
+  <div class="brand"><div class="logo">S</div><div>SMCT // Trading System<br><small id="brandSub">XAUUSD · équipe de 4 bots · démo</small></div></div>
   <div class="kpis">
     <div class="k"><b id="kPx" class="gold">—</b><span>XAUUSD</span></div>
     <div class="k"><b id="kChg">—</b><span>variation jour</span></div>
@@ -131,7 +134,7 @@ button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px so
   </section>
 
   <section class="p s4">
-    <div class="h"><h2>Échelle des setups</h2><em>score de l'Analyste</em><span class="tag gold">ENTRÉE ≥ 70</span></div>
+    <div class="h"><h2>Échelle des setups</h2><em>score de l'Analyste</em><span class="tag gold" id="ladTag">ENTRÉE ≥ 70</span></div>
     <div id="lad"></div>
   </section>
 
@@ -158,7 +161,7 @@ button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px so
 
   <section class="p s6">
     <div class="h"><h2>Journal</h2><em>derniers trades fermés</em></div>
-    <div class="scroll"><table><thead><tr><th>Heure</th><th>Bot</th><th>Entrée</th><th>Sortie</th><th>R</th><th>P&amp;L</th></tr></thead><tbody id="jrn"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Heure</th><th>Bot</th><th>Entrée</th><th>Sortie</th><th id="thR">R</th><th>P&amp;L</th></tr></thead><tbody id="jrn"></tbody></table></div>
   </section>
 </main>
 
@@ -169,8 +172,8 @@ button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px so
   <span>SMT = confirmation seulement</span>
   <span>Le Gardien peut tout bloquer</span>
 </div>
-<p class="note" style="padding:0 16px">Données simulées pour la démo : prix, trades et solde ne viennent pas de ton compte MT5.</p>
-<details>
+<p class="note demoOnly" style="padding:0 16px">Données simulées pour la démo : prix, trades et solde ne viennent pas de ton compte MT5.</p>
+<details class="demoOnly">
   <summary>Coller tes propres trades (journal + courbe)</summary>
   <p>Une ligne par trade : <code>heure,bot,entrée,sortie,R,pnl</code>. Exemple : <code>14:32,Hausse,3712.4,3741.0,2.8,61.20</code></p>
   <textarea id="paste" aria-label="Trades au format CSV"></textarea>
@@ -210,7 +213,7 @@ const L=[
   {n:'EQL',v:fvgB-9,t:'creux égaux'},
   {n:'PDL',v:loAll-4,t:'plus bas d\'hier'},
   {n:'PWL',v:loAll-27,t:'plus bas semaine'}];
-const eq=(L[1].v+L[5].v)/2;
+let eq=(L[1].v+L[5].v)/2,fvgName='FVG NFP',mcVol=3.4,LIVE=false;
 
 /* ---------- account & trades ---------- */
 let paths=[],bal=1043.2,trade=null,ticks=0,cool=0;
@@ -255,30 +258,30 @@ function tagR(x,W,y,txt,col,dark){const w=x.measureText(txt).width+10;x.fillStyl
 function drawChart(){
   const {x,W,H}=fit($('cvChart'));const pr=W<520?64:84,pb=18,step=W<520?6:8;
   const n=Math.min(cs.length,Math.floor((W-pr-6)/step)),vis=cs.slice(-n),off=cs.length-n;
-  const vals=vis.flatMap(c=>[c.h,c.l]).concat([fvgB,fvgT]);if(trade)vals.push(trade.sl,trade.tp);
+  const vals=vis.flatMap(c=>[c.h,c.l]).concat(fvgT>fvgB?[fvgB,fvgT]:[]);if(trade)[trade.sl,trade.tp].forEach(v=>{if(v)vals.push(v)});
   L.forEach(l=>{const lo=Math.min(...vals),hi=Math.max(...vals);if(l.v<hi+14&&l.v>lo-14)vals.push(l.v)});
   const lo=Math.min(...vals)-2,hi=Math.max(...vals)+2,y=v=>6+(hi-v)/(hi-lo)*(H-pb-12),X=i=>(i-off)*step+step/2+2;
   x.strokeStyle=C.grid;x.lineWidth=1;x.fillStyle=C.mut;
   for(let k=0;k<6;k++){const v=lo+(hi-lo)*k/5,yy=Math.round(y(v))+.5;x.beginPath();x.moveTo(0,yy);x.lineTo(W-pr,yy);x.stroke();x.fillText(v.toFixed(0),W-pr+6,yy+4)}
   const ye=y(eq);if(ye>0&&ye<H){x.fillStyle='rgba(255,77,109,.05)';x.fillRect(0,0,W-pr,Math.max(0,ye));x.fillStyle='rgba(46,229,157,.05)';x.fillRect(0,ye,W-pr,H-ye);
     x.setLineDash([2,4]);x.strokeStyle=C.mut;x.beginPath();x.moveTo(0,ye);x.lineTo(W-pr,ye);x.stroke();x.setLineDash([]);x.fillStyle=C.mut;x.fillText('50 % · premium ↑ / discount ↓',6,ye-5)}
-  const fx=Math.max(0,X(fvgI)-step/2);x.fillStyle='rgba(245,197,66,.14)';x.fillRect(fx,y(fvgT),W-pr-fx,y(fvgB)-y(fvgT));
+  if(fvgT>fvgB){const fx=Math.max(0,X(fvgI)-step/2);x.fillStyle='rgba(245,197,66,.14)';x.fillRect(fx,y(fvgT),W-pr-fx,y(fvgB)-y(fvgT));
   x.strokeStyle='rgba(245,197,66,.6)';x.strokeRect(fx+.5,y(fvgT)+.5,W-pr-fx-1,y(fvgB)-y(fvgT));
   x.setLineDash([3,3]);x.beginPath();x.moveTo(fx,y((fvgB+fvgT)/2));x.lineTo(W-pr,y((fvgB+fvgT)/2));x.stroke();x.setLineDash([]);
-  x.fillStyle=C.gold;x.fillText('FVG NFP',W-pr-x.measureText('FVG NFP').width-6,y(fvgB)-6);
+  x.fillStyle=C.gold;if(fvgT>fvgB)x.fillText(fvgName,W-pr-x.measureText(fvgName).width-6,y(fvgB)-6);}
   L.forEach(l=>{const yy=y(l.v);if(yy<4||yy>H-pb)return;x.strokeStyle='rgba(245,197,66,.45)';x.setLineDash([6,4]);x.beginPath();x.moveTo(0,yy);x.lineTo(W-pr,yy);x.stroke();x.setLineDash([]);x.fillStyle=C.gold;x.fillText(l.n,W-pr-x.measureText(l.n).width-4,yy-4)});
   vis.forEach((c,j)=>{const i=j+off,cx=X(i),u=c.c>=c.o;x.strokeStyle=x.fillStyle=u?C.up:C.dn;x.beginPath();x.moveTo(cx+.5,y(c.h));x.lineTo(cx+.5,y(c.l));x.stroke();
     const t=y(Math.max(c.o,c.c)),b=y(Math.min(c.o,c.c));x.fillRect(cx-step*.32,t,step*.64+1,Math.max(1,b-t))});
-  if(trade){[[trade.tp,C.up,'TP'],[trade.entry,C.cy,trade.side>0?'BUY':'SELL'],[trade.sl,C.dn,'SL']].forEach(([v,col,t])=>{const yy=y(v);x.strokeStyle=col;x.beginPath();x.moveTo(0,yy);x.lineTo(W-pr,yy);x.stroke();const tt=`${t} ${f2(v)}`;x.fillStyle=C.bg;x.fillRect(3,yy-16,x.measureText(tt).width+6,14);x.fillStyle=col;x.fillText(tt,6,yy-5)})}
+  if(trade){[[trade.tp,C.up,'TP'],[trade.entry,C.cy,trade.side>0?'BUY':'SELL'],[trade.sl,C.dn,'SL']].forEach(([v,col,t])=>{if(!v)return;const yy=y(v);x.strokeStyle=col;x.beginPath();x.moveTo(0,yy);x.lineTo(W-pr,yy);x.stroke();const tt=`${t} ${f2(v)}`;x.fillStyle=C.bg;x.fillRect(3,yy-16,x.measureText(tt).width+6,14);x.fillStyle=col;x.fillText(tt,6,yy-5)})}
   const last=cs[cs.length-1];tagR(x,W,y(last.c),f2(last.c),last.c>=last.o?C.up:C.dn,true);
-  $('chartNote').textContent=`FVG NFP ${f2(fvgB)} – ${f2(fvgT)} · équilibre ${f2(eq)} · prix en ${last.c>eq?'premium':'discount'}`;
+  $('chartNote').textContent=`${fvgName} ${f2(fvgB)} – ${f2(fvgT)} · équilibre ${f2(eq)} · prix en ${last.c>eq?'premium':'discount'}`;
 }
 
 /* ---------- Monte Carlo ---------- */
 function runMc(){
-  if(!trade){paths=[];drawMc();return}
+  if(!trade||!trade.sl||!trade.tp){paths=[];drawMc();['mcTp','mcSl','mcR','mcEr'].forEach(i=>$(i).textContent='—');return}
   const s0=cs[cs.length-1].c;paths=[];
-  for(let k=0;k<120;k++){let v=s0,pt=[v],res=0;for(let i=0;i<60;i++){v+=(rnd()-.5)*3.4+.04*trade.side;pt.push(v);
+  for(let k=0;k<120;k++){let v=s0,pt=[v],res=0;for(let i=0;i<60;i++){v+=(rnd()-.5)*mcVol+.04*trade.side;pt.push(v);
     if((v-trade.tp)*trade.side>=0){res=1;break}if((v-trade.sl)*trade.side<=0){res=-1;break}}paths.push({pt,res})}
   const pt=paths.filter(p=>p.res>0).length/120,ps=paths.filter(p=>p.res<0).length/120,R=Math.abs(trade.tp-trade.entry)/Math.abs(trade.entry-trade.sl);
   $('mcTp').textContent=Math.round(pt*100)+' %';$('mcSl').textContent=Math.round(ps*100)+' %';$('mcR').textContent=R.toFixed(1)+' R';
@@ -286,6 +289,7 @@ function runMc(){
 }
 function drawMc(){
   const {x,W,H}=fit($('cvMc'));if(!trade){x.fillStyle=C.mut;x.fillText('Pas de trade ouvert : l\'Analyste cherche un setup',8,H/2);$('mcTag').textContent='EN ATTENTE';return}
+  if(!trade.sl||!trade.tp){x.fillStyle=C.mut;x.fillText('Trade sans SL ou sans TP : simulation impossible',8,H/2);$('mcTag').textContent=(trade.side>0?'BUY ':'SELL ')+f2(trade.entry);return}
   $('mcTag').textContent=(trade.side>0?'BUY ':'SELL ')+f2(trade.entry);
   const hi=Math.max(trade.tp,trade.sl)+2,lo=Math.min(trade.tp,trade.sl)-2,y=v=>4+(hi-v)/(hi-lo)*(H-8),dx=(W-8)/60;
   [[trade.tp,C.up],[trade.sl,C.dn],[trade.entry,C.cy]].forEach(([v,c])=>{x.strokeStyle=c;x.setLineDash([4,4]);x.beginPath();x.moveTo(0,y(v));x.lineTo(W,y(v));x.stroke()});x.setLineDash([]);
@@ -383,7 +387,88 @@ $('load').addEventListener('click',()=>{
 const ro=new ResizeObserver(()=>{drawChart();drawMc();drawEq()});['cvChart','cvMc','cvEq'].forEach(id=>ro.observe($(id)));
 log('GARDIEN','BOOT','équipe SMCT chargée · compte démo · risque 5 %');log('ANALYSTE','MAP',`${L.length} niveaux de liquidité · FVG NFP détectée`);
 renderLad();renderJ();clock();paint(cs[cs.length-1].c);drawEq();runMc();
-setInterval(tick,800);setInterval(clock,1000);
+const simId=setInterval(tick,800);setInterval(clock,1000);
+/* ---------- LIVE : vraies données MT5 via serve.py (seulement en local) ---------- */
+const BL=[[260145,'Bot OR · V5.8.1',/^SMC_Bot \(XAU/,C.gold],[260200,'Bot NASDAQ · V5.8.1',/^SMC_Bot \(NAS/,C.cy],[270101,'SMCT Hausse',/^SMCT_Hausse/,C.up],[270102,'SMCT Baisse',/^SMCT_Baisse/,C.dn]];
+const bn=m=>{const b=BL.find(x=>x[0]===m);return b?b[1].replace(' · V5.8.1',''):m===0?'Manuel':'magic '+m};
+let off=0,lastTk=null,pc=0;
+const dt=t=>new Date((t-off)*1000);
+const hmT=t=>dt(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'});
+const dayT=t=>dt(t).toLocaleDateString('fr-FR',{weekday:'short',timeZone:'Europe/Paris'});
+const parisH=t=>+dt(t).toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:'Europe/Paris'});
+const sesOf=h=>h<9?'Asie':h<14?'Londres':'NY';
+const clean=m=>m.replace(/^SMC Bot V[\d.]+ \w+ : /,'');
+function srcTag(src){const m=src.match(/^(\S+)\s*\(([^,]+)/),n=m?m[1]:src,sy=m?m[2]:'';
+  if(/Hausse/i.test(n))return['HAUSSE',C.up];if(/Baisse/i.test(n))return['BAISSE',C.dn];if(/Analyste/i.test(n))return['ANALYSTE',C.cy];if(/Gardien/i.test(n))return['GARDIEN',C.gold];
+  return sy.startsWith('XAU')?['OR',C.gold]:sy.startsWith('NAS')?['NASDAQ',C.cy]:[n.slice(0,8).toUpperCase(),C.mut]}
+function setBanner(k,t){const b=$('banner');b.className='banner '+k;b.textContent=t}
+function renderLog(logs){
+  $('log').innerHTML=logs.slice(-16).map(l=>{const [tg,c]=srcTag(l.src);return `<div><span class="mut">${esc(l.t.slice(0,5))}</span><span class="bdg" style="background:${c}">${esc(tg)}</span><span class="mut">${esc(clean(l.msg))}</span></div>`}).join('')||'<div class="mut">Aucune ligne de log aujourd\'hui.</div>';
+  $('logN').textContent=logs.length+' lignes'}
+async function pull(){
+  let st;try{const r=await fetch('state.json',{cache:'no-store'});if(!r.ok)throw 0;st=await r.json()}catch(e){if(LIVE)setBanner('stale','Le serveur serve.py ne répond plus : relance-le sur le Mac.');return}
+  if(!LIVE){LIVE=true;clearInterval(simId);
+    document.querySelectorAll('.demoOnly').forEach(e=>e.remove());
+    $('lad').parentElement.querySelector('em').textContent='setups vus par les bots (log du jour)';$('ladTag').textContent='LOG';
+    $('bots').parentElement.querySelector('em').textContent='bots sur le compte';$('log').parentElement.querySelector('em').textContent='log MT5 du jour';$('thR').textContent='Lots'}
+  renderLog(st.log||[]);
+  if(!st.ok){setBanner('stale',st.error||'Pas de données MT5.');return}
+  applyLive(st)}
+function applyLive(st){
+  off=Math.round((st.server-st.gmt)/3600)*3600;
+  const lv=st.lv||{},a=st.acct,pos=st.pos||[],logs=st.log||[],trades=(st.deals||[]).filter(d=>d.kind==='trade');
+  if(st.candles&&st.candles.length>5){cs.length=0;st.candles.forEach(k=>cs.push({t:k[0],o:k[1],h:k[2],l:k[3],c:k[4]}))}
+  const px=st.bid||cs[cs.length-1].c;
+  L.length=0;[['PWH',lv.pwh,'plus haut semaine passée'],['PDH',lv.pdh,'plus haut d\'hier'],['Asie H',lv.asiah,'haut session Asie'],['Asie L',lv.asial,'bas session Asie'],['PDL',lv.pdl,'plus bas d\'hier'],['PWL',lv.pwl,'plus bas semaine passée']].forEach(([n,v,t])=>{if(v>0)L.push({n,v,t})});
+  L.sort((x,y)=>y.v-x.v);if(lv.pdh&&lv.pdl)eq=(lv.pdh+lv.pdl)/2;
+  const atr=lv.atr||4;mcVol=atr*.8;
+  fvgB=fvgT=0;fvgName='Pas de FVG M15 récente';
+  for(let i=cs.length-2;i>=Math.max(1,cs.length-70);i--){const p=cs[i-1],n=cs[i+1];
+    if(n.l-p.h>=atr*.5){fvgB=p.h;fvgT=n.l;fvgI=i;fvgName='FVG M15 haussière';break}
+    if(p.l-n.h>=atr*.5){fvgB=n.h;fvgT=p.l;fvgI=i;fvgName='FVG M15 baissière';break}}
+  $('brandSub').textContent=`${st.sym||'XAUUSD'} · compte MT5 ${a.login} · données réelles`;
+  const sym=(st.sym||'XAUUSD').slice(0,6),p0=pos.find(p=>p.sym.startsWith(sym));
+  trade=p0?{side:p0.side,entry:p0.open,sl:p0.sl||null,tp:p0.tp||null,lots:p0.vol,bot:bn(p0.magic)}:null;
+  bal=a.balance;
+  const chg=lv.d1open?px-lv.d1open:0;
+  $('kPx').textContent=fr(px);$('kChg').textContent=(chg>=0?'+':'−')+Math.abs(chg).toFixed(2)+(lv.d1open?` (${(chg/lv.d1open*100).toFixed(2)} %)`:'');$('kChg').className=chg>=0?'up':'dn';
+  $('kRisk').textContent=String(riskPct()).replace('.',',')+' %';
+  $('wBal').textContent=fr(a.equity)+' $';
+  const s14=trades.reduce((s,d)=>s+d.profit,0);
+  $('wPnl').innerHTML=`solde ${fr(a.balance)} $ · <span class="${s14>=0?'up':'dn'}">${usd(s14)}</span> sur 14 jours`;
+  $('wOpen').innerHTML=pos.length?`<span class="${a.profit>=0?'up':'dn'}">${usd(a.profit)}</span> · ${pos.length} pos.`:'aucun';
+  const mon=new Date();mon.setHours(0,0,0,0);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));
+  const wk=trades.filter(d=>dt(d.time)>=mon),w=wk.filter(d=>d.profit>0),g=w.reduce((s,d)=>s+d.profit,0),l=-wk.filter(d=>d.profit<=0).reduce((s,d)=>s+d.profit,0);
+  $('wWr').textContent=wk.length?Math.round(w.length/wk.length*100)+' %':'—';$('wN').textContent=wk.length;$('wPf').textContent=wk.length?(l?(g/l).toFixed(2):'∞'):'—';
+  $('wBrake').style.width=Math.min(100,Math.max(3,(bal-750)/(1150-750)*100))+'%';$('wBrake').style.background=bal<800?C.dn:bal<950?C.gold:C.up;
+  $('wBrakeTxt').textContent=`${fr(bal)} $ · ${bal>=950?'risque plein (5 %)':bal>=800?'frein 1 actif (2,5 %)':'frein 2 actif (1,25 %)'}`;
+  renderLiq(px);drawChart();
+  $('chartNote').textContent=(fvgT>fvgB?`${fvgName} ${f2(fvgB)} – ${f2(fvgT)}`:fvgName)+` · équilibre ${f2(eq)} · prix en ${px>eq?'premium':'discount'}`+(trade?` · ${trade.bot} ${trade.side>0?'BUY':'SELL'} ${trade.lots} lot @ ${f2(trade.entry)}`:' · pas de position sur '+sym);
+  if((p0?p0.tk:null)!==lastTk||++pc%5===0){lastTk=p0?p0.tk:null;runMc()}else drawMc();
+  const lastBy=re=>{for(let i=logs.length-1;i>=0;i--)if(re.test(logs[i].src))return logs[i];return null};
+  $('bots').innerHTML=BL.map(([m,n,re,c])=>{const ps=pos.filter(p=>p.magic===m),lg=lastBy(re),pl=ps.reduce((s,p)=>s+p.profit,0);
+    const s2=ps.length?`${ps.length} position · ${usd(pl)}`:lg?'en veille':'pas actif aujourd\'hui';
+    return `<div class="bot"><span class="dot" style="background:${lg||ps.length?c:'#2a3344'}"></span><b>${esc(n)}</b><span class="mut">${esc(s2)}</span><small>${lg?esc(lg.t.slice(0,5)+' · '+clean(lg.msg)):'magic '+m+' · aucune ligne dans le log'}</small></div>`}).join('');
+  const su=logs.filter(x=>/★|refus|ouvert|ouvre|achat|vente|\bBUY\b|\bSELL\b/i.test(x.msg)).slice(-8).reverse();
+  $('lad').innerHTML=su.length?su.map(x=>{const n=(x.msg.match(/★/g)||[]).length,take=!/refus/i.test(x.msg),sc=n?n*20:take?80:30,c=take?C.up:sc>=60?C.gold:C.dn;
+    return `<div class="lad"><span class="sc" style="background:${c}">${n?n+'★':'—'}</span><span class="act" style="color:${c}">${take?'TAKE':'SKIP'}</span><div><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(clean(x.msg).replace(/^refus - /,''))}</div><div class="meter"><i style="width:${sc}%;background:${c}"></i></div></div><span style="text-align:right" class="mut">${esc(x.t.slice(0,5))}</span></div>`}).join(''):'<div class="mut">Aucun setup dans le log aujourd\'hui.</div>';
+  const cal=st.cal||[];
+  $('cal').innerHTML=cal.length?cal.map(e=>{const c=e.imp>=3?C.dn:C.cy;return `<div class="ev"><b style="color:${c}">${hmT(e.time)}</b><span>${esc(e.name)}</span><span class="mut">${e.done?'fait':'à venir'}</span><small>${e.imp>=3?'impact fort':'impact moyen'}${e.done&&e.actual!=null?' · réel '+esc(e.actual):''}${e.forecast!=null?' · prévu '+esc(e.forecast):''}</small></div>`}).join(''):'<div class="mut">Aucun événement USD moyen ou fort aujourd\'hui.</div>';
+  {const D=['Lun','Mar','Mer','Jeu','Ven'],S=['Asie','Londres','NY'],G={};
+    wk.forEach(d=>{const i=['Mon','Tue','Wed','Thu','Fri'].indexOf(dt(d.time).toLocaleDateString('en-GB',{weekday:'short',timeZone:'Europe/Paris'}));if(i<0)return;const k=sesOf(parisH(d.time))+i;G[k]=(G[k]||0)+d.profit});
+    let h='<div></div>'+D.map(d=>`<div class="hd">${d}</div>`).join(''),tot={};
+    S.forEach(s=>{h+=`<div class="hd" style="text-align:left">${s}</div>`;D.forEach((d,i)=>{const v=G[s+i];if(v==null){h+='<div style="background:#0f1622;color:var(--mut)">·</div>';return}
+      tot[s]=(tot[s]||0)+v;const al=Math.min(.85,Math.abs(v)/110+.12);h+=`<div style="background:${v>=0?`rgba(46,229,157,${al})`:`rgba(255,77,109,${al})`};color:${al>.5?'#06090f':'var(--ink)'}">${v>=0?'+':'−'}${Math.abs(v).toFixed(0)}</div>`})});
+    $('heat').innerHTML=h;const b=Object.entries(tot).sort((x,y)=>y[1]-x[1])[0];$('heatNote').textContent=b?`Meilleure session cette semaine : ${b[0]} (${usd(b[1])}).`:'Aucun trade fermé cette semaine.'}
+  {let b=a.balance;const pts=[b];(st.deals||[]).slice().reverse().forEach(d=>{b-=d.profit;pts.unshift(b)});eqPts.length=0;pts.slice(-31).forEach(v=>eqPts.push(v));if(eqPts.length<2)eqPts.unshift(a.balance);drawEq()}
+  $('jrn').innerHTML=trades.slice(-8).reverse().map(d=>`<tr><td>${esc(dayT(d.time)+' '+hmT(d.time))}</td><td>${esc(bn(d.magic))} <span class="${d.side>0?'up':'dn'}">${d.side>0?'BUY':'SELL'}</span></td><td>${esc(d.in)}</td><td>${esc(d.out)}</td><td>${esc(d.vol)}</td><td class="${d.profit>=0?'up':'dn'}">${esc(usd(d.profit))}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Aucun trade fermé sur 14 jours.</td></tr>';
+  const nx=cal.find(e=>!e.done);
+  $('tape').innerHTML=(t=>t+t)([['XAUUSD',fr(px)],['Solde',fr(a.balance)+' $'],['Equity',fr(a.equity)+' $'],['Positions',String(pos.length)],['Risque',riskPct()+' %'],['ATR M15',f2(atr)],['Prochain',nx?hmT(nx.time)+' '+nx.name:'aucun événement']].map(([k,v])=>`<i><b>${esc(k)}</b> ${esc(v)}</i>`).join(''));
+  if(st.age>15)setBanner('stale',`MT5 ne met plus à jour les données (il y a ${Math.round(st.age)} s) : MT5 est-il ouvert, SMCT_Export toujours attaché ?`);
+  else setBanner('live',`CONNECTÉ À MT5 · compte ${a.login} · ${a.trade_ok?'trading auto activé':'TRADING AUTO DÉSACTIVÉ'} · mis à jour il y a ${Math.round(st.age)} s`);
+}
+if(['localhost','127.0.0.1'].includes(location.hostname)){pull();setInterval(pull,2000)}
+
 }
 </script>
 </body>
