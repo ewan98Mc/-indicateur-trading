@@ -10,7 +10,10 @@
 //
 //  Les volumes sont reconstruits à partir des bougies d'une unité de temps plus
 //  petite (1 minute par défaut) : c'est une estimation, pas le vrai carnet
-//  d'ordres. Fonctionne avec tous les abonnements TradingView.
+//  d'ordres. Fonctionne sur TradingView (tous abonnements) et sur Goldwick
+//  (goldwick.app : éditeur de script, Alt+E, coller, Ctrl+Entrée).
+//  Sans volume (ex. XAUUSD de Goldwick, prix Deriv), il compte l'activité :
+//  chaque bougie intrabar vaut 1.
 //  Conseil : masque les bougies du graphique et zoome pour écarter les bougies.
 // ═══════════════════════════════════════════════════════════════════════════
 indicator("Footprint — Bid x Ask", shorttitle = "Footprint", overlay = true, max_labels_count = 500, max_boxes_count = 500, max_lines_count = 500)
@@ -19,6 +22,7 @@ indicator("Footprint — Bid x Ask", shorttitle = "Footprint", overlay = true, m
 
 grpD = "① Données"
 ltf      = input.timeframe("1", "Unité de temps des données (intrabar)", group = grpD, tooltip = "Doit être plus petite que celle du graphique. Plus elle est petite, plus le footprint est précis.")
+noVol    = input.string("Compter l'activité", "Si le symbole n'a pas de volume", options = ["Compter l'activité", "Ne rien afficher"], group = grpD, tooltip = "Certains symboles (or et forex chez Goldwick, certains CFD) n'ont pas de volume. « Compter l'activité » : chaque bougie intrabar compte pour 1.")
 nBars    = input.int(25, "Nombre de bougies affichées", minval = 1, maxval = 100, group = grpD, tooltip = "TradingView limite le nombre de textes à l'écran : au-delà d'environ 30 bougies, les plus anciennes disparaissent.")
 
 grpR = "② Lignes de prix"
@@ -92,7 +96,9 @@ if inWindow and not na(rs) and array.size(iV) > 0
             o = iO.get(i)
             v = iV.get(i)
             if na(v) or v <= 0
-                continue
+                if noVol == "Ne rien afficher"
+                    continue
+                v := 1.0
             buyFrac = h > l ? (c - l) / (h - l) : c > o ? 1.0 : c < o ? 0.0 : 0.5
             r0 = math.max(0, int(math.floor(l / rs)) - baseRow)
             r1 = math.min(nRows - 1, int(math.floor(h / rs)) - baseRow)
@@ -135,8 +141,8 @@ if inWindow and not na(rs) and array.size(iV) > 0
                 bidImb = r < nRows - 1 and b >= imbMin and b > 0 and b >= imbPct / 100 * asks.get(r + 1)
 
                 // Bid (gauche) dans une boîte, Ask (droite) dans un label : double la capacité d'affichage
-                box.new(xB0, lo + rs, xB1, lo, xloc = xloc.bar_time, border_color = NONE, bgcolor = NONE, text = fmt(b), text_size = sz, text_color = bidImb ? cSell : cTxt, text_halign = text.align_right, text_valign = text.align_center, text_font_family = font.family_monospace)
-                label.new(xA, mid, fmt(a), xloc = xloc.bar_time, color = NONE, style = label.style_label_center, textcolor = askImb ? cBuy : cTxt, size = sz, text_font_family = font.family_monospace)
+                box.new(xB0, lo + rs, xB1, lo, xloc = xloc.bar_time, border_color = NONE, bgcolor = NONE, text = fmt(b), text_size = sz, text_color = bidImb ? cSell : cTxt, text_halign = text.align_right, text_valign = text.align_center)
+                label.new(xA, mid, fmt(a), xloc = xloc.bar_time, color = NONE, style = label.style_label_center, textcolor = askImb ? cBuy : cTxt, size = sz)
 
             if showPoc
                 pLo = (baseRow + poc) * rs
@@ -144,6 +150,6 @@ if inWindow and not na(rs) and array.size(iV) > 0
 
             if showDel
                 d = totA - totB
-                label.new(xA, low - rs * 1.2, "Δ " + (d > 0 ? "+" : "") + fmt(d) + "\nV " + fmt(totA + totB), xloc = xloc.bar_time, color = NONE, style = label.style_label_center, textcolor = d >= 0 ? cBuy : cSell, size = sz, text_font_family = font.family_monospace)
+                label.new(xA, low - rs * 1.2, "Δ " + (d > 0 ? "+" : "") + fmt(d) + "\nV " + fmt(totA + totB), xloc = xloc.bar_time, color = NONE, style = label.style_label_center, textcolor = d >= 0 ? cBuy : cSell, size = sz)
         else if barstate.islast
             label.new(bar_index, high, "Pas de volume sur ce symbole", color = NONE, textcolor = cSell, style = label.style_label_down)

@@ -19,6 +19,7 @@ h1{font-size:16px;margin:0 6px 0 0;font-weight:700}
 select,button,input[type=range]{font:inherit;font-size:16px;color:var(--ink);background:#101720;border:1px solid #26313d;border-radius:6px;min-height:40px;padding:0 10px}
 input[type=range]{padding:0 4px;width:110px;accent-color:var(--acc)}
 button{cursor:pointer}
+.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;border:1px solid #ffd84a;border-radius:6px;color:#ffd84a;text-decoration:none;font-size:16px}
 button.on{border-color:var(--acc);color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 label{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:13px}
@@ -46,6 +47,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
   <button id="zout" aria-label="Zoom arrière">−</button>
   <button id="ctr" class="on" aria-label="Suivre le prix">Suivre</button>
   <button id="pau" aria-label="Pause">❚❚</button>
+  <a id="gw" class="btn" href="https://goldwick.app/chart/?symbol=BINANCE%3APAXGUSDT" target="_blank" rel="noopener">Goldwick</a>
   <span id="st">Connexion…</span>
 </header>
 <div id="wrap"><canvas id="cv"></canvas></div>
@@ -309,7 +311,8 @@ requestAnimationFrame(frame);
 // ───────── Contrôles ─────────
 function setFollow(on) { follow = on; $('ctr').classList.toggle('on', on); }
 function zoom(f) { rows = Math.max(30, Math.min(600, Math.round(rows * f))); }
-$('sym').onchange = e => { sym = e.target.value; start(); };
+const gwLink = () => { $('gw').href = 'https://goldwick.app/chart/?symbol=' + encodeURIComponent('BINANCE:' + sym); };
+$('sym').onchange = e => { sym = e.target.value; gwLink(); start(); };
 $('mult').onchange = e => { mult = +e.target.value; };
 $('con').oninput = e => { contrast = +e.target.value; };
 $('zin').onclick = () => zoom(1 / 1.25);

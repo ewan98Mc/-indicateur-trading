@@ -71,7 +71,14 @@ Un OB gagne **une étoile par confluence** :
 
 # Footprint : Bid x Ask par niveau de prix
 
-Fichier : `Footprint.pine` (Pine Script v6, TradingView, tous abonnements).
+Fichier : `Footprint.pine` (Pine Script v6). Marche sur **TradingView** (tous abonnements) et sur
+**Goldwick** (goldwick.app) : ouvrir le graphique, `Alt + E` pour l'éditeur de script, coller le code,
+`Ctrl + Entrée`.
+
+Sur un symbole sans volume (l'or XAUUSD et le forex de Goldwick, prix Deriv), l'indicateur compte
+l'**activité** : chaque bougie intrabar vaut 1 (réglage « Si le symbole n'a pas de volume »).
+Pour du vrai volume dans Goldwick, utilise **BINANCE:PAXGUSDT** (Goldwick a aussi son propre footprint
+et son carnet d'ordres pour les paires Binance).
 
 Pour chaque bougie, l'indicateur découpe le prix en **lignes** et affiche à chaque ligne :
 
@@ -136,6 +143,8 @@ branchée **en direct** sur le carnet d'ordres de **Binance** (gratuit, sans com
 Marchés : **PAXG/USDT** (suit le prix de l'or, 1 PAXG = 1 once), BTC, ETH, SOL.
 Réglages : précision des lignes, contraste, zoom (molette ou + / −), glisser pour se déplacer,
 « Suivre le prix » pour recentrer, Pause.
+
+Le bouton **Goldwick** ouvre le même marché dans Goldwick (goldwick.app).
 
 Elle ne marche pas comme artifact claude.ai (les connexions externes y sont bloquées) : il faut ouvrir le fichier.
 Le carnet de PAXG est celui de Binance, pas celui du marché de l'or (COMEX) : il est plus fin.
