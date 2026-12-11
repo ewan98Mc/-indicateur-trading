@@ -66,3 +66,38 @@ Un OB gagne **une étoile par confluence** :
 - **N'importe quel appel de fonction alert()** : message détaillé avec le ticker, les étoiles, l'unité de temps et la zone de prix.
 
 > ⚠️ Les étoiles mesurent la **confluence**, elles ne garantissent pas un rebond. Garde toujours ta propre analyse et ta gestion du risque.
+
+---
+
+# Footprint : Bid x Ask par niveau de prix
+
+Fichier : `Footprint.pine` (Pine Script v6, TradingView, tous abonnements).
+
+Pour chaque bougie, l'indicateur découpe le prix en **lignes** et affiche à chaque ligne :
+
+| Élément | Signification |
+|---------|---------------|
+| Chiffre de **gauche** | Volume **vendeur** (bid) |
+| Chiffre de **droite** | Volume **acheteur** (ask) |
+| **Cadre jaune** | **POC** : le niveau où il s'est échangé le plus de volume dans la bougie |
+| Chiffre **vert** | **Déséquilibre acheteur** : l'ask est au moins 300 % du bid de la ligne du dessous |
+| Chiffre **violet** | **Déséquilibre vendeur** : le bid est au moins 300 % de l'ask de la ligne du dessus |
+| **Δ / V** sous la bougie | Delta (acheteurs − vendeurs) et volume total |
+
+Les volumes sont **reconstruits** à partir des bougies 1 minute (réglable) : chaque petite bougie
+répartit son volume sur les lignes qu'elle traverse, la part acheteuse dépendant de l'endroit où elle
+clôture dans sa mèche. C'est une **estimation**, pas le vrai carnet d'ordres. Sur l'or en CFD
+(XAUUSD) le volume est un volume de ticks ; pour du vrai volume, utilise le future **GC1!** (COMEX).
+
+## Réglages
+
+- **① Données** : unité de temps des données (1 minute par défaut, doit être plus petite que le graphique) ; nombre de bougies affichées (25 ; TradingView limite le nombre de textes, donc environ 30 bougies au maximum).
+- **② Lignes de prix** : taille **Auto** (environ 12 lignes par bougie, arrondie à 1, 2 ou 5) ou **Manuelle** (par exemple 1.0 = une ligne par dollar sur l'or).
+- **③ Déséquilibres et POC** : seuil du déséquilibre (300 %), volume minimum, cadre POC, delta sous la bougie.
+- **④ Style** : bougie fine dessinée à gauche, taille du texte, couleurs.
+
+## Pour avoir le même rendu que sur une plateforme footprint
+
+1. Masque les bougies du graphique (Paramètres du graphique → Symbole → décocher Corps, Bordures et Mèches).
+2. Zoome fort pour écarter les bougies, sinon les chiffres se chevauchent.
+3. Utilise de préférence le M5 ou le M15 avec des données 1 minute.
