@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heatmap liquidité</title>
+<style>
+:root{color-scheme:dark;--bg:#05070c;--ink:#e8edf2;--mute:#8a96a3;--line:#1a222c;--buy:#2ee66b;--sell:#ff4d5e;--acc:#ffd84a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,-apple-system,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0 6px 0 0;font-weight:700}
+select,button,input[type=range]{font:inherit;font-size:16px;color:var(--ink);background:#101720;border:1px solid #26313d;border-radius:6px;min-height:40px;padding:0 10px}
+input[type=range]{padding:0 4px;width:110px;accent-color:var(--acc)}
+button{cursor:pointer}
+button.on{border-color:var(--acc);color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:13px}
+#st{margin-left:auto;color:var(--mute);font-size:13px}
+#wrap{flex:1;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:ns-resize}
+</style>
+</head>
+<body>
+<header>
+  <h1>Heatmap liquidité</h1>
+  <select id="sym" aria-label="Marché">
+    <option value="PAXGUSDT">Or · PAXG/USDT</option>
+    <option value="BTCUSDT">Bitcoin · BTC/USDT</option>
+    <option value="ETHUSDT">Ethereum · ETH/USDT</option>
+    <option value="SOLUSDT">Solana · SOL/USDT</option>
+  </select>
+  <label>Précision
+    <select id="mult"><option value="1">fine</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option></select>
+  </label>
+  <label>Contraste <input id="con" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+  <button id="zin" aria-label="Zoom avant">+</button>
+  <button id="zout" aria-label="Zoom arrière">−</button>
+  <button id="ctr" class="on">Suivre le prix</button>
+  <button id="pau">Pause</button>
+  <span id="st">Connexion…</span>
+</header>
+<div id="wrap"><canvas id="cv"></canvas></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
+const WS = 'wss://stream.binance.com:9443/stream?streams=';
+const COLMS = 200;          // une colonne de heatmap toutes les 200 ms
+const MAXCOLS = 3000;       // 10 minutes d'historique
+const COLW = 2;             // largeur d'une colonne en pixels
+const GROUP = 5;            // trades regroupés par seconde
+const PANEL = 150, VOLH = 64;
+
+// Dégradé de la heatmap : nuit → bleu → cyan → jaune → orange → blanc
+const STOPS = [[0,[5,8,18]],[.12,[12,32,95]],[.3,[28,110,205]],[.5,[40,205,200]],[.7,[240,225,70]],[.86,[255,120,30]],[1,[255,255,255]]];
+const LUT = new Uint8ClampedArray(256 * 3);
+for (let i = 0; i < 256; i++) {
+  const t = i / 255; let k = 0;
+  while (k < STOPS.length - 2 && t > STOPS[k + 1][0]) k++;
+  const [t0, c0] = STOPS[k], [t1, c1] = STOPS[k + 1], f = (t - t0) / (t1 - t0);
+  for (let j = 0; j < 3; j++) LUT[i * 3 + j] = c0[j] + (c1[j] - c0[j]) * f;
+}
+
+let sym = 'PAXGUSDT', ws = null, gen = 0;
+let bids = new Map(), asks = new Map(), lastU = 0, synced = false, loading = false, buf = [];
+let cols = [], cur = null, baseBucket = 0, mult = 1;
+let center = null, rows = 160, follow = true, paused = false, contrast = 1, scale = 0;
+let lastPrice = null, avgTrade = 0, msgs = 0, rate = 0;
+let W = 0, H = 0, dpr = 1;
+const off = document.createElement('canvas'), octx = off.getContext('2d');
+
+const nice = x => { const m = 10 ** Math.floor(Math.log10(x)), n = x / m; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * m; };
+const bucket = () => baseBucket * mult;
+const dec = () => Math.max(0, -Math.floor(Math.log10(bucket()) + 1e-9));
+const fq = v => v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v >= 10 ? v.toFixed(0) : v.toFixed(2);
+const setSt = t => { $('st').textContent = t; };
+const newCol = () => ({ p: null, q: null, bb: null, ba: null, tr: [], vb: 0, vs: 0 });
+
+function best(m, hi) { let b = null; for (const k of m.keys()) if (b === null || (hi ? k > b : k < b)) b = k; return b; }
+
+// ───────── Connexion Binance ─────────
+function start() {
+  const g = ++gen;
+  if (ws) { try { ws.close(); } catch (e) {} }
+  bids = new Map(); asks = new Map(); synced = false; loading = false; buf = [];
+  cols = []; cur = newCol(); baseBucket = 0; center = null; scale = 0; lastPrice = null; avgTrade = 0;
+  setSt('Connexion à Binance…');
+  const s = sym.toLowerCase();
+  const sock = ws = new WebSocket(WS + s + '@depth@100ms/' + s + '@aggTrade');
+  sock.onopen = () => { if (g === gen) loadSnap(g); };
+  sock.onmessage = e => {
+    if (g !== gen) return;
+    msgs++;
+    const m = JSON.parse(e.data);
+    if (m.stream.endsWith('aggTrade')) onTrade(m.data); else onDepth(m.data, g);
+  };
+  sock.onclose = () => { if (g === gen) { setSt('Déconnecté, reconnexion…'); setTimeout(() => { if (g === gen) start(); }, 2000); } };
+}
+
+async function loadSnap(g) {
+  if (loading) return;
+  loading = true;
+  for (const base of REST) {
+    try {
+      const r = await fetch(base + '/api/v3/depth?symbol=' + sym + '&limit=1000');
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (g !== gen) return;
+      bids.clear(); asks.clear();
+      for (const [p, q] of d.bids) bids.set(+p, +q);
+      for (const [p, q] of d.asks) asks.set(+p, +q);
+      lastU = d.lastUpdateId; synced = true; loading = false;
+      const pend = buf; buf = [];
+      for (const ev of pend) onDepth(ev, g);
+      const bb = best(bids, true), ba = best(asks, false);
+      if (!baseBucket && bb && ba) { baseBucket = nice((bb + ba) / 2 * 0.00005); center = (bb + ba) / 2; }
+      return;
+    } catch (e) { /* hôte suivant */ }
+  }
+  loading = false;
+  setSt('Carnet inaccessible : Binance est peut-être bloqué sur ce réseau');
+}
+
+function onDepth(d, g) {
+  if (!synced) { buf.push(d); if (buf.length > 1000) buf.shift(); return; }
+  if (d.u <= lastU) return;
+  if (d.U > lastU + 1) { synced = false; buf = [d]; loadSnap(g); return; }   // trou dans le flux : on resynchronise
+  for (const [p, q] of d.b) { const k = +p, v = +q; v ? bids.set(k, v) : bids.delete(k); }
+  for (const [p, q] of d.a) { const k = +p, v = +q; v ? asks.set(k, v) : asks.delete(k); }
+  lastU = d.u;
+}
+
+function onTrade(d) {
+  const p = +d.p, q = +d.q, buy = !d.m;    // m = l'acheteur est passif → vente agressive
+  cur.tr.push(p, q, buy ? 1 : 0);
+  if (buy) cur.vb += q; else cur.vs += q;
+  lastPrice = p;
+  avgTrade = avgTrade ? avgTrade * 0.99 + q * 0.01 : q;
+}
+
+// Toutes les 200 ms : photo du carnet (±2 % autour du prix)
+function snap() {
+  if (!synced || !cur) return;
+  const bb = best(bids, true), ba = best(asks, false);
+  if (bb === null || ba === null) return;
+  const mid = (bb + ba) / 2, lo = mid * 0.98, hi = mid * 1.02, p = [], q = [];
+  for (const [k, v] of bids) if (k >= lo) { p.push(k); q.push(v); }
+  for (const [k, v] of asks) if (k <= hi) { p.push(k); q.push(v); }
+  cur.p = Float64Array.from(p); cur.q = Float32Array.from(q); cur.bb = bb; cur.ba = ba;
+  cols.push(cur); if (cols.length > MAXCOLS) cols.shift();
+  cur = newCol();
+}
+setInterval(snap, COLMS);
+setInterval(() => {
+  rate = msgs; msgs = 0;
+  if (synced) setSt('En direct · ' + rate + ' msg/s · ' + (lastPrice ? lastPrice.toFixed(Math.max(dec(), 2)) : ''));
+}, 1000);
+
+// ───────── Dessin ─────────
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+}
+const ro = new ResizeObserver(resize); ro.observe($('wrap'));
+
+let lastDraw = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (paused || t - lastDraw < 45) return;
+  lastDraw = t;
+  draw();
+}
+
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, W, H);
+  const hw = W - PANEL, hh = H - VOLH;
+  if (!baseBucket || !cols.length || hw < 50 || hh < 50) {
+    ctx.fillStyle = '#8a96a3'; ctx.font = '15px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(synced ? 'Construction de la heatmap…' : 'Connexion au carnet d\'ordres de Binance…', W / 2, H / 2);
+    return;
+  }
+  const b = bucket(), last = cols[cols.length - 1];
+  const mid = (last.bb + last.ba) / 2;
+  if (follow) center = center === null ? mid : center + (mid - center) * 0.25;
+  const rowPx = hh / rows;
+  const top = Math.floor(center / b) + Math.floor(rows / 2);     // bin de la ligne du haut
+  const yOf = p => (top + 1 - p / b) * rowPx;
+  const nVis = Math.min(cols.length, Math.floor(hw / COLW));
+  const s0 = cols.length - nVis, x0 = hw - nVis * COLW;
+  const xOf = i => x0 + (i - s0) * COLW + COLW / 2;
+
+  // Heatmap : une image de nVis × rows pixels, agrandie sans lissage
+  off.width = nVis; off.height = rows;
+  const img = octx.createImageData(nVis, rows), px = img.data, acc = new Float32Array(rows);
+  let lastAcc = null;
+  for (let c = 0; c < nVis; c++) {
+    const col = cols[s0 + c]; acc.fill(0);
+    for (let i = 0; i < col.p.length; i++) {
+      const r = top - Math.floor(col.p[i] / b);
+      if (r >= 0 && r < rows) acc[r] += col.q[i];
+    }
+    if (c === nVis - 1) lastAcc = acc.slice();
+    const mx = (scale || 1) / contrast;
+    for (let r = 0; r < rows; r++) {
+      const v = acc[r], li = v > 0 ? Math.min(255, Math.round(((v / mx) ** 0.7) * 255)) * 3 : 0, o = (r * nVis + c) * 4;
+      px[o] = LUT[li]; px[o + 1] = LUT[li + 1]; px[o + 2] = LUT[li + 2]; px[o + 3] = 255;
+    }
+  }
+  // Échelle de couleur : 90e centile des niveaux visibles de la dernière photo
+  const nz = Array.from(lastAcc).filter(v => v > 0).sort((a, z) => a - z);
+  if (nz.length) { const q90 = nz[Math.floor(nz.length * 0.9)]; scale = scale ? scale * 0.9 + q90 * 0.1 : q90; }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, x0, 0, nVis * COLW, rows * rowPx);
+
+  // Meilleur bid / ask
+  for (const [key, colr] of [['bb', '#2ee66b'], ['ba', '#ff4d5e']]) {
+    ctx.beginPath(); ctx.strokeStyle = colr; ctx.lineWidth = 1.5;
+    for (let i = s0; i < cols.length; i++) { const x = xOf(i), y = yOf(cols[i][key]); i === s0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+
+  // Trades (bulles) et volume, regroupés par seconde
+  const vol = []; let vmax = 0;
+  const g0 = s0 - (s0 % GROUP);
+  for (let g = g0; g < cols.length; g += GROUP) {
+    const bins = new Map(); let vb = 0, vs = 0;
+    for (let i = Math.max(g, s0); i < Math.min(g + GROUP, cols.length); i++) {
+      const c = cols[i]; vb += c.vb; vs += c.vs;
+      for (let k = 0; k < c.tr.length; k += 3) {
+        const bin = Math.floor(c.tr[k] / b), e = bins.get(bin) || [0, 0];
+        e[c.tr[k + 2] ? 0 : 1] += c.tr[k + 1]; bins.set(bin, e);
+      }
+    }
+    const x = xOf(Math.min(g + GROUP / 2, cols.length - 1));
+    vol.push([x, vb, vs]); vmax = Math.max(vmax, vb + vs);
+    for (const [bin, [bv, sv]] of bins) {
+      const tot = bv + sv, y = (top - bin + 0.5) * rowPx;
+      if (y < -30 || y > hh + 30 || !avgTrade) continue;
+      const rad = Math.min(26, 2 + 2.2 * Math.sqrt(tot / avgTrade));
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, 6.2832);
+      ctx.fillStyle = bv >= sv ? 'rgba(46,230,107,.72)' : 'rgba(255,77,94,.72)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  // Bande volume en bas
+  ctx.fillStyle = '#0a0e14'; ctx.fillRect(0, hh, hw, VOLH);
+  const bw = Math.max(2, GROUP * COLW - 2);
+  for (const [x, vb, vs] of vol) {
+    if (!vmax) break;
+    const hb = (vb / vmax) * (VOLH - 8), hs = (vs / vmax) * (VOLH - 8);
+    ctx.fillStyle = '#2ee66b'; ctx.fillRect(x - bw / 2, H - 4 - hb, bw, hb);
+    ctx.fillStyle = '#ff4d5e'; ctx.fillRect(x - bw / 2, H - 4 - hb - hs, bw, hs);
+  }
+  ctx.fillStyle = '#8a96a3'; ctx.font = '12px system-ui'; ctx.textAlign = 'left';
+  ctx.fillText('Volume agressif / seconde', 6, hh + 14);
+
+  // Panneau de droite : carnet actuel + prix
+  ctx.fillStyle = '#080b11'; ctx.fillRect(hw, 0, PANEL, H);
+  const pb = new Float32Array(rows), pa = new Float32Array(rows); let pmax = 0;
+  for (const [k, v] of bids) { const r = top - Math.floor(k / b); if (r >= 0 && r < rows) pb[r] += v; }
+  for (const [k, v] of asks) { const r = top - Math.floor(k / b); if (r >= 0 && r < rows) pa[r] += v; }
+  for (let r = 0; r < rows; r++) pmax = Math.max(pmax, pb[r], pa[r]);
+  const barMax = PANEL - 70;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowPx, h = Math.max(1, rowPx - 1);
+    if (pb[r]) { ctx.fillStyle = 'rgba(46,230,107,.8)'; ctx.fillRect(hw + 2, y, (pb[r] / pmax) * barMax, h); }
+    if (pa[r]) { ctx.fillStyle = 'rgba(255,77,94,.8)'; ctx.fillRect(hw + 2, y, (pa[r] / pmax) * barMax, h); }
+  }
+  const every = Math.max(1, Math.ceil(18 / rowPx));
+  ctx.font = '12px ui-monospace,Menlo,Consolas,monospace'; ctx.textAlign = 'right';
+  for (let r = 0; r < rows; r++) {
+    const bin = top - r;
+    if (bin % every) continue;
+    const y = (r + 0.5) * rowPx;
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(0, Math.round(y), hw, 1);
+    ctx.fillStyle = '#8a96a3'; ctx.fillText((bin * b).toFixed(dec()), W - 6, y + 4);
+  }
+  if (lastPrice) {
+    const y = yOf(lastPrice) - rowPx / 2;
+    ctx.fillStyle = '#ffd84a'; ctx.fillRect(W - 66, y - 9, 64, 18);
+    ctx.fillStyle = '#05070c'; ctx.fillText(lastPrice.toFixed(dec()), W - 6, y + 4);
+  }
+  // Plus gros mur visible
+  let wr = -1, wv = 0;
+  for (let r = 0; r < rows; r++) { const v = Math.max(pb[r], pa[r]); if (v > wv) { wv = v; wr = r; } }
+  if (wr >= 0) {
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffd84a'; ctx.font = '11px system-ui';
+    ctx.fillText('mur ' + fq(wv), hw + 4, Math.max(11, wr * rowPx - 2));
+  }
+}
+requestAnimationFrame(frame);
+
+// ───────── Contrôles ─────────
+function setFollow(on) { follow = on; $('ctr').classList.toggle('on', on); }
+function zoom(f) { rows = Math.max(30, Math.min(600, Math.round(rows * f))); }
+$('sym').onchange = e => { sym = e.target.value; start(); };
+$('mult').onchange = e => { mult = +e.target.value; };
+$('con').oninput = e => { contrast = +e.target.value; };
+$('zin').onclick = () => zoom(1 / 1.25);
+$('zout').onclick = () => zoom(1.25);
+$('ctr').onclick = () => setFollow(true);
+$('pau').onclick = () => { paused = !paused; $('pau').classList.toggle('on', paused); $('pau').textContent = paused ? 'Reprendre' : 'Pause'; };
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.1 : 1 / 1.1); }, { passive: false });
+let dragY = null;
+cv.addEventListener('pointerdown', e => { dragY = e.clientY; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (dragY === null || !baseBucket || center === null) return;
+  const rowPx = (H - VOLH) / rows;
+  center += (e.clientY - dragY) / rowPx * bucket();
+  dragY = e.clientY; setFollow(false);
+});
+cv.addEventListener('pointerup', () => { dragY = null; });
+
+start();
+}
+</script>
+</body>
+</html>

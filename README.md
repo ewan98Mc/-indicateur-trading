@@ -120,3 +120,22 @@ Installation : copier le fichier dans `MQL5/Indicators/`, le compiler dans MetaE
 sur le graphique. Si le broker ne fournit pas la profondeur pour le symbole, l'indicateur affiche
 « Carnet indisponible ». Sur un CFD (XAUUSD chez un broker CFD), le carnet est celui du broker,
 pas celui d'un vrai marché : il est souvent limité à quelques niveaux.
+
+---
+
+# Heatmap liquidité (navigateur)
+
+Fichier : `web/heatmap-liquidite.html`. Une page à ouvrir dans un navigateur (double-clic sur le Mac),
+branchée **en direct** sur le carnet d'ordres de **Binance** (gratuit, sans compte) :
+
+- **Heatmap** : la liquidité en attente à chaque prix au fil du temps (bleu = peu, jaune/blanc = gros ordres) ;
+- **Bulles** : les trades agressifs, vert = achat, rouge = vente, taille selon le volume ;
+- **Lignes** vert / rouge : meilleur bid / meilleur ask ;
+- **À droite** : le carnet actuel et le plus gros « mur » ; **en bas** : volume agressif par seconde.
+
+Marchés : **PAXG/USDT** (suit le prix de l'or, 1 PAXG = 1 once), BTC, ETH, SOL.
+Réglages : précision des lignes, contraste, zoom (molette ou + / −), glisser pour se déplacer,
+« Suivre le prix » pour recentrer, Pause.
+
+Elle ne marche pas comme artifact claude.ai (les connexions externes y sont bloquées) : il faut ouvrir le fichier.
+Le carnet de PAXG est celui de Binance, pas celui du marché de l'or (COMEX) : il est plus fin.
