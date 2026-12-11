@@ -101,3 +101,22 @@ clôture dans sa mèche. C'est une **estimation**, pas le vrai carnet d'ordres. 
 1. Masque les bougies du graphique (Paramètres du graphique → Symbole → décocher Corps, Bordures et Mèches).
 2. Zoome fort pour écarter les bougies, sinon les chiffres se chevauchent.
 3. Utilise de préférence le M5 ou le M15 avec des données 1 minute.
+
+---
+
+# Carnet d'ordres (MT5)
+
+Fichier : `MT5/CarnetOrdres.mq5` (indicateur MetaTrader 5).
+
+TradingView ne donne pas accès au carnet d'ordres en Pine Script : il faut passer par MT5.
+L'indicateur affiche sur le graphique la profondeur de marché fournie par le broker :
+
+- en haut, les **vendeurs** (violet), en bas les **acheteurs** (vert), le meilleur prix au milieu ;
+- une **barre** par niveau, proportionnelle au volume en attente ;
+- un **cadre jaune** autour du plus gros niveau (le « mur ») ;
+- la **pression acheteurs / vendeurs** en % en bas, et le spread en titre.
+
+Installation : copier le fichier dans `MQL5/Indicators/`, le compiler dans MetaEditor, puis le glisser
+sur le graphique. Si le broker ne fournit pas la profondeur pour le symbole, l'indicateur affiche
+« Carnet indisponible ». Sur un CFD (XAUUSD chez un broker CFD), le carnet est celui du broker,
+pas celui d'un vrai marché : il est souvent limité à quelques niveaux.
