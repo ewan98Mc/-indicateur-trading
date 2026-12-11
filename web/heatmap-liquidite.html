@@ -2,14 +2,19 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Heatmap">
+<meta name="theme-color" content="#05070c">
 <title>Heatmap liquidité</title>
 <style>
 :root{color-scheme:dark;--bg:#05070c;--ink:#e8edf2;--mute:#8a96a3;--line:#1a222c;--buy:#2ee66b;--sell:#ff4d5e;--acc:#ffd84a}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,-apple-system,sans-serif;overflow:hidden}
 body{display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));border-bottom:1px solid var(--line)}
 h1{font-size:16px;margin:0 6px 0 0;font-weight:700}
 select,button,input[type=range]{font:inherit;font-size:16px;color:var(--ink);background:#101720;border:1px solid #26313d;border-radius:6px;min-height:40px;padding:0 10px}
 input[type=range]{padding:0 4px;width:110px;accent-color:var(--acc)}
@@ -19,6 +24,8 @@ button.on{border-color:var(--acc);color:var(--acc)}
 label{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:13px}
 #st{margin-left:auto;color:var(--mute);font-size:13px}
 #wrap{flex:1;position:relative}
+#wrap{margin-bottom:env(safe-area-inset-bottom)}
+@media(max-width:600px){h1,.lt{display:none}header{gap:6px;padding-bottom:6px}select,button{padding:0 8px;min-height:38px}#sym{max-width:44vw}input[type=range]{width:70px}label{font-size:12px}#st{width:100%;margin:0;font-size:12px}}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:ns-resize}
 </style>
 </head>
@@ -31,14 +38,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <option value="ETHUSDT">Ethereum · ETH/USDT</option>
     <option value="SOLUSDT">Solana · SOL/USDT</option>
   </select>
-  <label>Précision
+  <label><span class="lt">Précision</span>
     <select id="mult"><option value="1">fine</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option></select>
   </label>
-  <label>Contraste <input id="con" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+  <label><span class="lt">Contraste</span> <input aria-label="Contraste" id="con" type="range" min="0.3" max="3" step="0.1" value="1"></label>
   <button id="zin" aria-label="Zoom avant">+</button>
   <button id="zout" aria-label="Zoom arrière">−</button>
-  <button id="ctr" class="on">Suivre le prix</button>
-  <button id="pau">Pause</button>
+  <button id="ctr" class="on" aria-label="Suivre le prix">Suivre</button>
+  <button id="pau" aria-label="Pause">❚❚</button>
   <span id="st">Connexion…</span>
 </header>
 <div id="wrap"><canvas id="cv"></canvas></div>
@@ -53,7 +60,7 @@ const COLMS = 200;          // une colonne de heatmap toutes les 200 ms
 const MAXCOLS = 3000;       // 10 minutes d'historique
 const COLW = 2;             // largeur d'une colonne en pixels
 const GROUP = 5;            // trades regroupés par seconde
-const PANEL = 150, VOLH = 64;
+let PANEL = 150, VOLH = 64;
 
 // Dégradé de la heatmap : nuit → bleu → cyan → jaune → orange → blanc
 const STOPS = [[0,[5,8,18]],[.12,[12,32,95]],[.3,[28,110,205]],[.5,[40,205,200]],[.7,[240,225,70]],[.86,[255,120,30]],[1,[255,255,255]]];
@@ -164,6 +171,7 @@ setInterval(() => {
 function resize() {
   dpr = window.devicePixelRatio || 1;
   W = cv.clientWidth; H = cv.clientHeight;
+  PANEL = W < 600 ? 112 : 150; VOLH = H < 500 ? 48 : 64;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
 }
 const ro = new ResizeObserver(resize); ro.observe($('wrap'));
@@ -307,7 +315,7 @@ $('con').oninput = e => { contrast = +e.target.value; };
 $('zin').onclick = () => zoom(1 / 1.25);
 $('zout').onclick = () => zoom(1.25);
 $('ctr').onclick = () => setFollow(true);
-$('pau').onclick = () => { paused = !paused; $('pau').classList.toggle('on', paused); $('pau').textContent = paused ? 'Reprendre' : 'Pause'; };
+$('pau').onclick = () => { paused = !paused; $('pau').classList.toggle('on', paused); $('pau').textContent = paused ? '▶' : '❚❚'; };
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.1 : 1 / 1.1); }, { passive: false });
 let dragY = null;
 cv.addEventListener('pointerdown', e => { dragY = e.clientY; cv.setPointerCapture(e.pointerId); });
