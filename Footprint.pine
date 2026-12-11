@@ -41,7 +41,7 @@ drawCdl = input.bool(true, "Dessiner une bougie fine à gauche", group = grpS)
 txtSize = input.string("Petit", "Taille du texte", options = ["Minuscule", "Petit", "Normal"], group = grpS)
 cBuy    = input.color(#39d353, "Acheteurs", inline = "c", group = grpS)
 cSell   = input.color(#b267e6, "Vendeurs",  inline = "c", group = grpS)
-cTxt    = input.color(color.white, "Texte",   inline = "c", group = grpS)
+cTxt    = input.color(#7a828c, "Texte",   inline = "c", group = grpS, tooltip = "Gris par défaut : lisible sur fond clair comme sur fond sombre.")
 cPoc    = input.color(#ffd400, "POC",       inline = "c", group = grpS)
 
 // ═════════════════════════════ OUTILS ═════════════════════════════
