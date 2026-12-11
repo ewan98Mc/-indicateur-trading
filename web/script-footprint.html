@@ -4,36 +4,124 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Script footprint à copier</title>
-<meta name="claude:search" content="Page qui affiche le code d'un indicateur footprint en Pine Script avec un bouton pour le copier, puis les étapes pour le coller dans Goldwick ou TradingView. Fond sombre, gros bouton jaune Copier, code en police à chasse fixe.">
+<meta name="claude:search" content="Page qui affiche le code de deux indicateurs Pine Script, Achats / Ventes et Footprint, chacun avec un bouton pour le copier, puis les étapes pour les coller dans Goldwick ou TradingView. Fond sombre, gros boutons jaunes Copier, code en police à chasse fixe.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#0b0e13;color:#e6ebf0;font:16px/1.55 Inter,system-ui,-apple-system,sans-serif}
 main{max-width:900px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:32px;line-height:1.05;margin:0 0 8px}
-p{color:#9aa4b0;margin:0 0 16px}
-button{font:inherit;font-size:20px;font-weight:700;min-height:56px;width:100%;border:0;border-radius:10px;background:#ffd84a;color:#0b0e13;cursor:pointer;margin:6px 0 18px}
+h2{font-size:24px;margin:28px 0 4px}
+p{color:#9aa4b0;margin:0 0 12px}
+button{font:inherit;font-size:19px;font-weight:700;min-height:56px;width:100%;border:0;border-radius:10px;background:#ffd84a;color:#0b0e13;cursor:pointer;margin:6px 0 10px}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-ol{padding-left:22px;margin:0 0 18px}
+ol{padding-left:22px;margin:0 0 8px}
 li{margin-bottom:6px}
 b{color:#ffd84a}
-textarea{width:100%;height:55vh;background:#121922;color:#c9d1d9;border:1px solid #263140;border-radius:8px;padding:12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;resize:vertical}
-#ok{color:#38e07b;font-weight:600;min-height:24px;margin:-8px 0 12px}
+textarea{width:100%;height:34vh;background:#121922;color:#c9d1d9;border:1px solid #263140;border-radius:8px;padding:12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;resize:vertical}
+.ok{color:#38e07b;font-weight:600;min-height:24px}
 </style>
 </head>
 <body>
 <main>
-  <h1>Script footprint</h1>
-  <p>Pour Goldwick et TradingView. Dernière version.</p>
-  <button id="cp" type="button">Copier le script</button>
-  <div id="ok" role="status"></div>
+  <h1>Scripts à copier</h1>
+  <p>Pour Goldwick et TradingView. Toujours la dernière version, au même lien.</p>
   <ol>
-    <li>Appuie sur <b>Copier le script</b>.</li>
-    <li><b>Goldwick</b> : ouvre goldwick.app/chart, <b>Alt + E</b> (ou le bouton Script editor), efface tout, colle, puis <b>Ctrl + Entrée</b>.</li>
-    <li><b>TradingView</b> : Éditeur Pine en bas, efface tout, colle, puis <b>Ajouter au graphique</b>.</li>
-    <li>Pour une mise à jour : même chose, tu remplaces l'ancien code par le nouveau.</li>
+    <li>Appuie sur le bouton <b>Copier</b> du script voulu.</li>
+    <li><b>Goldwick</b> : goldwick.app/chart, <b>Alt + E</b>, efface tout, colle, puis <b>Ctrl + Entrée</b>.</li>
+    <li><b>TradingView</b> : Éditeur Pine, efface tout, colle, puis <b>Ajouter au graphique</b>.</li>
+    <li>Sur la crypto Binance, mets « Unité de temps des données » sur <b>5S</b> ou <b>10S</b> pour plus de précision.</li>
   </ol>
-  <textarea id="code" readonly spellcheck="false" aria-label="Code du script">//@version=6
+  <section>
+    <h2>Achats / Ventes</h2>
+    <p>Achats et ventes de chaque bougie, en direct, dans un panneau sous le graphique. Triangles quand un camp domine.</p>
+    <button type="button" data-t="av">Copier « Achats / Ventes »</button>
+    <div class="ok" id="ok-av" role="status"></div>
+    <textarea id="av" readonly spellcheck="false" aria-label="Code du script Achats / Ventes">//@version=6
+// ═══════════════════════════════════════════════════════════════════════════
+//  Achats / Ventes — volume acheteur et vendeur de chaque bougie, en direct
+//
+//  Dans son propre panneau sous le graphique :
+//    barres vertes vers le haut = achats   barres rouges vers le bas = ventes
+//    ligne jaune (option) = delta cumulé (achats − ventes, additionnés)
+//  Sur le graphique : bougies colorées selon qui domine (option),
+//  et un triangle quand les achats ou les ventes écrasent l&#x27;autre camp.
+//
+//  Calcul : chaque petite bougie de l&#x27;unité de temps des données répartit son
+//  volume selon l&#x27;endroit où elle clôture dans sa mèche. Plus l&#x27;unité de temps
+//  est petite (5S, 10S sur la crypto), plus c&#x27;est précis.
+//  Marche sur Goldwick (Alt+E, coller, Ctrl+Entrée) et sur TradingView.
+// ═══════════════════════════════════════════════════════════════════════════
+indicator(&quot;Achats / Ventes&quot;, shorttitle = &quot;Achats/Ventes&quot;, overlay = false, format = format.volume)
+
+grpD = &quot;① Données&quot;
+ltf    = input.timeframe(&quot;1&quot;, &quot;Unité de temps des données&quot;, group = grpD, tooltip = &quot;Plus petite que le graphique. Sur la crypto Binance, mets 5S ou 10S pour plus de précision.&quot;)
+noVol  = input.bool(true, &quot;Sans volume : compter l&#x27;activité&quot;, group = grpD, tooltip = &quot;Pour les symboles sans volume (or et forex chez Goldwick) : chaque petite bougie compte pour 1.&quot;)
+
+grpA = &quot;② Affichage&quot;
+showCvd = input.bool(false, &quot;Delta cumulé (ligne jaune)&quot;, group = grpA, tooltip = &quot;Le delta cumulé grandit vite : quand il est affiché, les barres paraissent plus petites.&quot;)
+resetD  = input.bool(true, &quot;Remettre le delta cumulé à zéro chaque jour&quot;, group = grpA)
+domPct  = input.float(70, &quot;Domination à partir de (%)&quot;, minval = 55, maxval = 95, group = grpA, tooltip = &quot;Triangle quand les achats (ou les ventes) font au moins ce pourcentage du volume de la bougie.&quot;)
+domVol  = input.float(1.5, &quot;… et un volume d&#x27;au moins (× moyenne)&quot;, minval = 0, step = 0.1, group = grpA)
+colBars = input.bool(false, &quot;Colorer les bougies du graphique selon le delta&quot;, group = grpA)
+
+cBuy  = input.color(#2ee66b, &quot;Achats&quot;, inline = &quot;c&quot;, group = &quot;③ Couleurs&quot;)
+cSell = input.color(#ff4d5e, &quot;Ventes&quot;, inline = &quot;c&quot;, group = &quot;③ Couleurs&quot;)
+cCvd  = input.color(#ffd84a, &quot;Delta cumulé&quot;, inline = &quot;c&quot;, group = &quot;③ Couleurs&quot;)
+
+if timeframe.in_seconds(ltf) &gt;= timeframe.in_seconds()
+    runtime.error(&quot;Achats / Ventes : choisis une unité de temps des données plus petite que celle du graphique.&quot;)
+
+[iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, ltf, [open, high, low, close, volume])
+
+float buyV  = 0.0
+float sellV = 0.0
+n = array.size(iV)
+if n &gt; 0
+    for i = 0 to n - 1
+        h = iH.get(i)
+        l = iL.get(i)
+        c = iC.get(i)
+        o = iO.get(i)
+        v = iV.get(i)
+        if na(v) or v &lt;= 0
+            v := noVol ? 1.0 : 0.0
+        if v &gt; 0
+            f = h &gt; l ? (c - l) / (h - l) : c &gt; o ? 1.0 : c &lt; o ? 0.0 : 0.5
+            buyV  += v * f
+            sellV += v * (1 - f)
+
+tot   = buyV + sellV
+delta = buyV - sellV
+
+var float cvd = 0.0
+if resetD and timeframe.isintraday and ta.change(time(&quot;D&quot;)) != 0
+    cvd := 0.0
+cvd += delta
+
+avgTot  = ta.sma(tot, 20)
+buyDom  = tot &gt; 0 and buyV / tot * 100 &gt;= domPct and tot &gt;= domVol * nz(avgTot, tot)
+sellDom = tot &gt; 0 and sellV / tot * 100 &gt;= domPct and tot &gt;= domVol * nz(avgTot, tot)
+
+plot(buyV, &quot;Achats&quot;, color.new(cBuy, 15), style = plot.style_columns)
+plot(-sellV, &quot;Ventes&quot;, color.new(cSell, 15), style = plot.style_columns)
+plot(showCvd ? cvd : na, &quot;Delta cumulé&quot;, cCvd, linewidth = 2)
+hline(0, &quot;Zéro&quot;, color.new(color.gray, 60))
+
+plotshape(buyDom, &quot;Achats dominants&quot;, shape.triangleup, location.bottom, cBuy, size = size.tiny)
+plotshape(sellDom, &quot;Ventes dominantes&quot;, shape.triangledown, location.top, cSell, size = size.tiny)
+barcolor(colBars ? (delta &gt;= 0 ? cBuy : cSell) : na)
+
+alertcondition(buyDom, &quot;Achats dominants&quot;, &quot;{{ticker}} : achats dominants sur la bougie à {{close}}&quot;)
+alertcondition(sellDom, &quot;Ventes dominantes&quot;, &quot;{{ticker}} : ventes dominantes sur la bougie à {{close}}&quot;)
+</textarea>
+  </section>
+  <section>
+    <h2>Footprint</h2>
+    <p>Bid x Ask à chaque prix dans les bougies, POC et déséquilibres.</p>
+    <button type="button" data-t="fp">Copier « Footprint »</button>
+    <div class="ok" id="ok-fp" role="status"></div>
+    <textarea id="fp" readonly spellcheck="false" aria-label="Code du script Footprint">//@version=6
 // ═══════════════════════════════════════════════════════════════════════════
 //  Footprint — Bid x Ask par niveau de prix
 //
@@ -189,14 +277,17 @@ if inWindow and not na(rs) and array.size(iV) &gt; 0
         else if barstate.islast
             label.new(bar_index, high, &quot;Pas de volume sur ce symbole&quot;, color = NONE, textcolor = cSell, style = label.style_label_down)
 </textarea>
+  </section>
 </main>
 <script>
 {
-const ta = document.getElementById('code'), ok = document.getElementById('ok');
-document.getElementById('cp').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(ta.value); ok.textContent = 'Copié ! Va le coller dans Goldwick.'; }
-  catch (e) { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); ok.textContent = 'Le texte est sélectionné : appuie sur Copier dans le menu.'; }
-});
+for (const btn of document.querySelectorAll('button[data-t]')) {
+  btn.addEventListener('click', async () => {
+    const id = btn.dataset.t, ta = document.getElementById(id), ok = document.getElementById('ok-' + id);
+    try { await navigator.clipboard.writeText(ta.value); ok.textContent = 'Copié ! Va le coller dans Goldwick.'; }
+    catch (e) { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); ok.textContent = 'Le texte est sélectionné : appuie sur Copier dans le menu.'; }
+  });
+}
 }
 </script>
 </body>

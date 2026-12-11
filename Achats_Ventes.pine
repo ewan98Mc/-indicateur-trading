@@ -1,0 +1,77 @@
+//@version=6
+// ═══════════════════════════════════════════════════════════════════════════
+//  Achats / Ventes — volume acheteur et vendeur de chaque bougie, en direct
+//
+//  Dans son propre panneau sous le graphique :
+//    barres vertes vers le haut = achats   barres rouges vers le bas = ventes
+//    ligne jaune (option) = delta cumulé (achats − ventes, additionnés)
+//  Sur le graphique : bougies colorées selon qui domine (option),
+//  et un triangle quand les achats ou les ventes écrasent l'autre camp.
+//
+//  Calcul : chaque petite bougie de l'unité de temps des données répartit son
+//  volume selon l'endroit où elle clôture dans sa mèche. Plus l'unité de temps
+//  est petite (5S, 10S sur la crypto), plus c'est précis.
+//  Marche sur Goldwick (Alt+E, coller, Ctrl+Entrée) et sur TradingView.
+// ═══════════════════════════════════════════════════════════════════════════
+indicator("Achats / Ventes", shorttitle = "Achats/Ventes", overlay = false, format = format.volume)
+
+grpD = "① Données"
+ltf    = input.timeframe("1", "Unité de temps des données", group = grpD, tooltip = "Plus petite que le graphique. Sur la crypto Binance, mets 5S ou 10S pour plus de précision.")
+noVol  = input.bool(true, "Sans volume : compter l'activité", group = grpD, tooltip = "Pour les symboles sans volume (or et forex chez Goldwick) : chaque petite bougie compte pour 1.")
+
+grpA = "② Affichage"
+showCvd = input.bool(false, "Delta cumulé (ligne jaune)", group = grpA, tooltip = "Le delta cumulé grandit vite : quand il est affiché, les barres paraissent plus petites.")
+resetD  = input.bool(true, "Remettre le delta cumulé à zéro chaque jour", group = grpA)
+domPct  = input.float(70, "Domination à partir de (%)", minval = 55, maxval = 95, group = grpA, tooltip = "Triangle quand les achats (ou les ventes) font au moins ce pourcentage du volume de la bougie.")
+domVol  = input.float(1.5, "… et un volume d'au moins (× moyenne)", minval = 0, step = 0.1, group = grpA)
+colBars = input.bool(false, "Colorer les bougies du graphique selon le delta", group = grpA)
+
+cBuy  = input.color(#2ee66b, "Achats", inline = "c", group = "③ Couleurs")
+cSell = input.color(#ff4d5e, "Ventes", inline = "c", group = "③ Couleurs")
+cCvd  = input.color(#ffd84a, "Delta cumulé", inline = "c", group = "③ Couleurs")
+
+if timeframe.in_seconds(ltf) >= timeframe.in_seconds()
+    runtime.error("Achats / Ventes : choisis une unité de temps des données plus petite que celle du graphique.")
+
+[iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, ltf, [open, high, low, close, volume])
+
+float buyV  = 0.0
+float sellV = 0.0
+n = array.size(iV)
+if n > 0
+    for i = 0 to n - 1
+        h = iH.get(i)
+        l = iL.get(i)
+        c = iC.get(i)
+        o = iO.get(i)
+        v = iV.get(i)
+        if na(v) or v <= 0
+            v := noVol ? 1.0 : 0.0
+        if v > 0
+            f = h > l ? (c - l) / (h - l) : c > o ? 1.0 : c < o ? 0.0 : 0.5
+            buyV  += v * f
+            sellV += v * (1 - f)
+
+tot   = buyV + sellV
+delta = buyV - sellV
+
+var float cvd = 0.0
+if resetD and timeframe.isintraday and ta.change(time("D")) != 0
+    cvd := 0.0
+cvd += delta
+
+avgTot  = ta.sma(tot, 20)
+buyDom  = tot > 0 and buyV / tot * 100 >= domPct and tot >= domVol * nz(avgTot, tot)
+sellDom = tot > 0 and sellV / tot * 100 >= domPct and tot >= domVol * nz(avgTot, tot)
+
+plot(buyV, "Achats", color.new(cBuy, 15), style = plot.style_columns)
+plot(-sellV, "Ventes", color.new(cSell, 15), style = plot.style_columns)
+plot(showCvd ? cvd : na, "Delta cumulé", cCvd, linewidth = 2)
+hline(0, "Zéro", color.new(color.gray, 60))
+
+plotshape(buyDom, "Achats dominants", shape.triangleup, location.bottom, cBuy, size = size.tiny)
+plotshape(sellDom, "Ventes dominantes", shape.triangledown, location.top, cSell, size = size.tiny)
+barcolor(colBars ? (delta >= 0 ? cBuy : cSell) : na)
+
+alertcondition(buyDom, "Achats dominants", "{{ticker}} : achats dominants sur la bougie à {{close}}")
+alertcondition(sellDom, "Ventes dominantes", "{{ticker}} : ventes dominantes sur la bougie à {{close}}")

@@ -169,3 +169,23 @@ indique si l'acheteur ou le vendeur était agressif, donc les chiffres **bid x a
   pincer sur iPhone ; « Suivre » recentre sur le prix.
 
 Marchés : PAXG/USDT (or), BTC, ETH, SOL ; unités de temps 1m, 5m, 15m, 1h.
+
+---
+
+# Carnet & heatmap (appli façon Bookmap)
+
+Fichier : `web/heatmap-liquidite.html` (lien « Heatmap liquidité » de la page d'accueil).
+
+- **Heatmap** des ordres en attente dans le temps + **bulles** des trades agressifs.
+- **Carnet d'ordres en direct** à droite : sur ordinateur, 5 colonnes **Achats exécutés | Bid | Prix | Ask | Ventes exécutées** ;
+  sur téléphone, **Bid | Prix | Ask**. Plus gros mur encadré, part des acheteurs dans le carnet.
+- **Bougies** 15 s, 30 s ou 1 min par-dessus la heatmap, avec **achats / ventes de chaque bougie** et leur delta en bas.
+- Zoom prix (molette, ↕) et zoom temps (Maj + molette, ↔), pincer sur iPhone, Réglages (⚙).
+
+# Achats / Ventes (indicateur Goldwick / TradingView)
+
+Fichier : `Achats_Ventes.pine`. Panneau sous le graphique : achats (vert, vers le haut) et ventes (rouge, vers le bas)
+de chaque bougie en direct, delta cumulé en option, triangles quand un camp domine (70 % et 1,5 × le volume moyen),
+alertes, coloration des bougies en option. Estimation à partir de petites bougies (5S ou 10S sur la crypto Binance).
+
+Page pour copier les scripts : artifact « Script footprint à copier ».
