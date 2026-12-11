@@ -148,3 +148,24 @@ Le bouton **Goldwick** ouvre le même marché dans Goldwick (goldwick.app).
 
 Elle ne marche pas comme artifact claude.ai (les connexions externes y sont bloquées) : il faut ouvrir le fichier.
 Le carnet de PAXG est celui de Binance, pas celui du marché de l'or (COMEX) : il est plus fin.
+
+---
+
+# Footprint orderflow (appli web)
+
+Fichier : `web/footprint.html`, page d'accueil `index.html` (Footprint, Heatmap, Goldwick).
+
+Un vrai footprint construit **trade par trade** à partir des données publiques de Binance : chaque trade
+indique si l'acheteur ou le vendeur était agressif, donc les chiffres **bid x ask sont exacts** (pas une estimation).
+
+- Cellules bid x ask à chaque prix, colorées selon le volume et le sens ; **POC** encadré en jaune ;
+  **zone de valeur 70 %** (trait bleu) ; **déséquilibres en diagonale** (vert / rouge, 200 à 400 %) ;
+  **3 déséquilibres empilés ou plus** = zone prolongée vers la droite.
+- Bandeau du bas : **delta**, **volume** et **delta cumulé** par bougie.
+- Historique : les 60 dernières bougies sont reconstruites à partir des trades passés, puis tout se met à jour en direct.
+- Réglages (bouton Réglages / ⚙) : taille des lignes, affichage Bid x Ask / Delta / Volume, unité $ ou quantité,
+  seuil de déséquilibre, largeur des bougies et hauteur des lignes. Les choix sont gardés.
+- Navigation : glisser pour se déplacer, molette = largeur des bougies (Maj + molette = hauteur),
+  pincer sur iPhone ; « Suivre » recentre sur le prix.
+
+Marchés : PAXG/USDT (or), BTC, ETH, SOL ; unités de temps 1m, 5m, 15m, 1h.
