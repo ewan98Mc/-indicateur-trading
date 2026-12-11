@@ -189,3 +189,13 @@ de chaque bougie en direct, delta cumulé en option, triangles quand un camp dom
 alertes, coloration des bougies en option. Estimation à partir de petites bougies (5S ou 10S sur la crypto Binance).
 
 Page pour copier les scripts : artifact « Script footprint à copier ».
+
+---
+
+# Carnet d'ordres en direct (appli)
+
+Fichier : `web/carnet.html` (premier lien de la page d'accueil). Le carnet d'ordres **réel** de Binance,
+mis à jour toutes les 100 ms : **Vendu ici | Acheteurs (bid) | Prix | Vendeurs (ask) | Acheté ici**
+(3 colonnes sur téléphone), lignes qui clignotent quand un ordre est ajouté ou retiré, plus gros mur encadré,
+ligne du spread, pression acheteurs / vendeurs, et **défilé des trades** (gros trades surlignés).
+Regroupement des prix (fins à ×25), « Suivre » pour rester centré, « Zéro » pour remettre les volumes exécutés à zéro.
