@@ -199,3 +199,7 @@ mis à jour toutes les 100 ms : **Vendu ici | Acheteurs (bid) | Prix | Vendeurs 
 (3 colonnes sur téléphone), lignes qui clignotent quand un ordre est ajouté ou retiré, plus gros mur encadré,
 ligne du spread, pression acheteurs / vendeurs, et **défilé des trades** (gros trades surlignés).
 Regroupement des prix (fins à ×25), « Suivre » pour rester centré, « Zéro » pour remettre les volumes exécutés à zéro.
+
+## Bot copy-trading pump.fun (simulation)
+
+Dossier [`bot-pumpfun/`](bot-pumpfun/) : suit les meilleurs traders pump.fun avec 1 SOL fictif, tableau de bord sur http://localhost:8787. Mode d'emploi dans `bot-pumpfun/README.md`.
