@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Script footprint à copier</title>
+<meta name="claude:search" content="Page qui affiche le code de deux indicateurs Pine Script, Achats / Ventes et Footprint, chacun avec un bouton pour le copier, puis les étapes pour les coller dans Goldwick ou TradingView. Fond sombre, gros boutons jaunes Copier, code en police à chasse fixe.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0b0e13;color:#e6ebf0;font:16px/1.55 Inter,system-ui,-apple-system,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:32px;line-height:1.05;margin:0 0 8px}
+h2{font-size:24px;margin:28px 0 4px}
+p{color:#9aa4b0;margin:0 0 12px}
+button{font:inherit;font-size:19px;font-weight:700;min-height:56px;width:100%;border:0;border-radius:10px;background:#ffd84a;color:#0b0e13;cursor:pointer;margin:6px 0 10px}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+ol{padding-left:22px;margin:0 0 8px}
+li{margin-bottom:6px}
+b{color:#ffd84a}
+textarea{width:100%;height:34vh;background:#121922;color:#c9d1d9;border:1px solid #263140;border-radius:8px;padding:12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;resize:vertical}
+.ok{color:#38e07b;font-weight:600;min-height:24px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Scripts à copier</h1>
+  <p>Pour Goldwick et TradingView. Toujours la dernière version, au même lien.</p>
+  <ol>
+    <li>Appuie sur le bouton <b>Copier</b> du script voulu.</li>
+    <li><b>Goldwick</b> : goldwick.app/chart, <b>Alt + E</b>, efface tout, colle, puis <b>Ctrl + Entrée</b>.</li>
+    <li><b>TradingView</b> : Éditeur Pine, efface tout, colle, puis <b>Ajouter au graphique</b>.</li>
+    <li>Sur la crypto Binance, mets « Unité de temps des données » sur <b>5S</b> ou <b>10S</b> pour plus de précision.</li>
+  </ol>
+  <section>
+    <h2>Achats / Ventes</h2>
+    <p>Achats et ventes de chaque bougie, en direct, dans un panneau sous le graphique. Triangles quand un camp domine.</p>
+    <button type="button" data-t="av">Copier « Achats / Ventes »</button>
+    <div class="ok" id="ok-av" role="status"></div>
+    <textarea id="av" readonly spellcheck="false" aria-label="Code du script Achats / Ventes">//@version=6
+// ═══════════════════════════════════════════════════════════════════════════
+//  Achats / Ventes — volume acheteur et vendeur de chaque bougie, en direct
+//
+//  Dans son propre panneau sous le graphique :
+//    barres vertes vers le haut = achats   barres rouges vers le bas = ventes
+//    ligne jaune (option) = delta cumulé (achats − ventes, additionnés)
+//  Sur le graphique : bougies colorées selon qui domine (option),
+//  et un triangle quand les achats ou les ventes écrasent l&#x27;autre camp.
+//
+//  Calcul : chaque petite bougie de l&#x27;unité de temps des données répartit son
+//  volume selon l&#x27;endroit où elle clôture dans sa mèche. Plus l&#x27;unité de temps
+//  est petite (5S, 10S sur la crypto), plus c&#x27;est précis.
+//  Marche sur Goldwick (Alt+E, coller, Ctrl+Entrée) et sur TradingView.
+// ═══════════════════════════════════════════════════════════════════════════
+indicator(&quot;Achats / Ventes&quot;, shorttitle = &quot;Achats/Ventes&quot;, overlay = false, format = format.volume)
+
+grpD = &quot;① Données&quot;
+ltf    = input.timeframe(&quot;1&quot;, &quot;Unité de temps des données&quot;, group = grpD, tooltip = &quot;Plus petite que le graphique. Sur la crypto Binance, mets 5S ou 10S pour plus de précision.&quot;)
+noVol  = input.bool(true, &quot;Sans volume : compter l&#x27;activité&quot;, group = grpD, tooltip = &quot;Pour les symboles sans volume (or et forex chez Goldwick) : chaque petite bougie compte pour 1.&quot;)
+
+grpA = &quot;② Affichage&quot;
+showCvd = input.bool(false, &quot;Delta cumulé (ligne jaune)&quot;, group = grpA, tooltip = &quot;Le delta cumulé grandit vite : quand il est affiché, les barres paraissent plus petites.&quot;)
+resetD  = input.bool(true, &quot;Remettre le delta cumulé à zéro chaque jour&quot;, group = grpA)
+domPct  = input.float(70, &quot;Domination à partir de (%)&quot;, minval = 55, maxval = 95, group = grpA, tooltip = &quot;Triangle quand les achats (ou les ventes) font au moins ce pourcentage du volume de la bougie.&quot;)
+domVol  = input.float(1.5, &quot;… et un volume d&#x27;au moins (× moyenne)&quot;, minval = 0, step = 0.1, group = grpA)
+colBars = input.bool(false, &quot;Colorer les bougies du graphique selon le delta&quot;, group = grpA)
+
+cBuy  = input.color(#2ee66b, &quot;Achats&quot;, inline = &quot;c&quot;, group = &quot;③ Couleurs&quot;)
+cSell = input.color(#ff4d5e, &quot;Ventes&quot;, inline = &quot;c&quot;, group = &quot;③ Couleurs&quot;)
+cCvd  = input.color(#ffd84a, &quot;Delta cumulé&quot;, inline = &quot;c&quot;, group = &quot;③ Couleurs&quot;)
+
+if timeframe.in_seconds(ltf) &gt;= timeframe.in_seconds()
+    runtime.error(&quot;Achats / Ventes : choisis une unité de temps des données plus petite que celle du graphique.&quot;)
+
+[iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, ltf, [open, high, low, close, volume])
+
+float buyV  = 0.0
+float sellV = 0.0
+n = array.size(iV)
+if n &gt; 0
+    for i = 0 to n - 1
+        h = iH.get(i)
+        l = iL.get(i)
+        c = iC.get(i)
+        o = iO.get(i)
+        v = iV.get(i)
+        if na(v) or v &lt;= 0
+            v := noVol ? 1.0 : 0.0
+        if v &gt; 0
+            f = h &gt; l ? (c - l) / (h - l) : c &gt; o ? 1.0 : c &lt; o ? 0.0 : 0.5
+            buyV  += v * f
+            sellV += v * (1 - f)
+
+tot   = buyV + sellV
+delta = buyV - sellV
+
+var float cvd = 0.0
+if resetD and timeframe.isintraday and ta.change(time(&quot;D&quot;)) != 0
+    cvd := 0.0
+cvd += delta
+
+avgTot  = ta.sma(tot, 20)
+buyDom  = tot &gt; 0 and buyV / tot * 100 &gt;= domPct and tot &gt;= domVol * nz(avgTot, tot)
+sellDom = tot &gt; 0 and sellV / tot * 100 &gt;= domPct and tot &gt;= domVol * nz(avgTot, tot)
+
+plot(buyV, &quot;Achats&quot;, color.new(cBuy, 15), style = plot.style_columns)
+plot(-sellV, &quot;Ventes&quot;, color.new(cSell, 15), style = plot.style_columns)
+plot(showCvd ? cvd : na, &quot;Delta cumulé&quot;, cCvd, linewidth = 2)
+hline(0, &quot;Zéro&quot;, color.new(color.gray, 60))
+
+plotshape(buyDom, &quot;Achats dominants&quot;, shape.triangleup, location.bottom, cBuy, size = size.tiny)
+plotshape(sellDom, &quot;Ventes dominantes&quot;, shape.triangledown, location.top, cSell, size = size.tiny)
+barcolor(colBars ? (delta &gt;= 0 ? cBuy : cSell) : na)
+
+alertcondition(buyDom, &quot;Achats dominants&quot;, &quot;{{ticker}} : achats dominants sur la bougie à {{close}}&quot;)
+alertcondition(sellDom, &quot;Ventes dominantes&quot;, &quot;{{ticker}} : ventes dominantes sur la bougie à {{close}}&quot;)
+</textarea>
+  </section>
+  <section>
+    <h2>Footprint</h2>
+    <p>Bid x Ask à chaque prix dans les bougies, POC et déséquilibres.</p>
+    <button type="button" data-t="fp">Copier « Footprint »</button>
+    <div class="ok" id="ok-fp" role="status"></div>
+    <textarea id="fp" readonly spellcheck="false" aria-label="Code du script Footprint">//@version=6
+// ═══════════════════════════════════════════════════════════════════════════
+//  Footprint — Bid x Ask par niveau de prix
+//
+//  Pour chaque bougie et chaque ligne de prix :
+//    à gauche  = volume vendeur (bid)    à droite = volume acheteur (ask)
+//  Encadré jaune = POC (le niveau où il s&#x27;est échangé le plus de volume)
+//  Vert   = déséquilibre acheteur (ask ≥ X % du bid de la ligne du dessous)
+//  Violet = déséquilibre vendeur  (bid ≥ X % de l&#x27;ask de la ligne du dessus)
+//
+//  Les volumes sont reconstruits à partir des bougies d&#x27;une unité de temps plus
+//  petite (1 minute par défaut) : c&#x27;est une estimation, pas le vrai carnet
+//  d&#x27;ordres. Fonctionne sur TradingView (tous abonnements) et sur Goldwick
+//  (goldwick.app : éditeur de script, Alt+E, coller, Ctrl+Entrée).
+//  Sans volume (ex. XAUUSD de Goldwick, prix Deriv), il compte l&#x27;activité :
+//  chaque bougie intrabar vaut 1.
+//  Conseil : masque les bougies du graphique et zoome pour écarter les bougies.
+// ═══════════════════════════════════════════════════════════════════════════
+indicator(&quot;Footprint — Bid x Ask&quot;, shorttitle = &quot;Footprint&quot;, overlay = true, max_labels_count = 500, max_boxes_count = 500, max_lines_count = 500)
+
+// ═════════════════════════════ RÉGLAGES ═════════════════════════════
+
+grpD = &quot;① Données&quot;
+ltf      = input.timeframe(&quot;1&quot;, &quot;Unité de temps des données (intrabar)&quot;, group = grpD, tooltip = &quot;Doit être plus petite que celle du graphique. Plus elle est petite, plus le footprint est précis.&quot;)
+noVol    = input.string(&quot;Compter l&#x27;activité&quot;, &quot;Si le symbole n&#x27;a pas de volume&quot;, options = [&quot;Compter l&#x27;activité&quot;, &quot;Ne rien afficher&quot;], group = grpD, tooltip = &quot;Certains symboles (or et forex chez Goldwick, certains CFD) n&#x27;ont pas de volume. « Compter l&#x27;activité » : chaque bougie intrabar compte pour 1.&quot;)
+nBars    = input.int(25, &quot;Nombre de bougies affichées&quot;, minval = 1, maxval = 100, group = grpD, tooltip = &quot;TradingView limite le nombre de textes à l&#x27;écran : au-delà d&#x27;environ 30 bougies, les plus anciennes disparaissent.&quot;)
+
+grpR = &quot;② Lignes de prix&quot;
+rowMode   = input.string(&quot;Auto&quot;, &quot;Taille d&#x27;une ligne&quot;, options = [&quot;Auto&quot;, &quot;Manuelle&quot;], group = grpR)
+rowsAuto  = input.int(12, &quot;Auto : nombre de lignes par bougie&quot;, minval = 3, maxval = 40, group = grpR)
+rowManual = input.float(1.0, &quot;Manuelle : taille d&#x27;une ligne (en prix)&quot;, minval = 0.0, group = grpR, tooltip = &quot;Exemple sur l&#x27;or : 1.0 = une ligne par dollar.&quot;)
+
+grpI = &quot;③ Déséquilibres et POC&quot;
+imbPct  = input.float(300, &quot;Déséquilibre à partir de (%)&quot;, minval = 100, step = 50, group = grpI)
+imbMin  = input.float(1, &quot;Volume minimum pour un déséquilibre&quot;, minval = 0, group = grpI)
+showPoc = input.bool(true, &quot;Encadrer le POC&quot;, group = grpI)
+showDel = input.bool(true, &quot;Afficher delta et volume sous la bougie&quot;, group = grpI)
+
+grpS = &quot;④ Style&quot;
+drawCdl = input.bool(true, &quot;Dessiner une bougie fine à gauche&quot;, group = grpS)
+txtSize = input.string(&quot;Petit&quot;, &quot;Taille du texte&quot;, options = [&quot;Minuscule&quot;, &quot;Petit&quot;, &quot;Normal&quot;], group = grpS)
+cBuy    = input.color(#39d353, &quot;Acheteurs&quot;, inline = &quot;c&quot;, group = grpS)
+cSell   = input.color(#b267e6, &quot;Vendeurs&quot;,  inline = &quot;c&quot;, group = grpS)
+cTxt    = input.color(#7a828c, &quot;Texte&quot;,   inline = &quot;c&quot;, group = grpS, tooltip = &quot;Gris par défaut : lisible sur fond clair comme sur fond sombre.&quot;)
+cPoc    = input.color(#ffd400, &quot;POC&quot;,       inline = &quot;c&quot;, group = grpS)
+
+// ═════════════════════════════ OUTILS ═════════════════════════════
+
+sz = txtSize == &quot;Minuscule&quot; ? size.tiny : txtSize == &quot;Petit&quot; ? size.small : size.normal
+NONE = color.new(color.black, 100)
+
+// 1 234 → &quot;1,2K&quot; comme sur les footprints classiques
+fmt(float v) =&gt;
+    av = math.abs(v)
+    s = av &gt;= 1000000 ? str.tostring(av / 1000000, &quot;#.#&quot;) + &quot;M&quot; : av &gt;= 1000 ? str.tostring(av / 1000, &quot;#.#&quot;) + &quot;K&quot; : str.tostring(math.round(av))
+    s := str.replace_all(s, &quot;.&quot;, &quot;,&quot;)
+    v &lt; 0 ? &quot;-&quot; + s : s
+
+// Taille de ligne « ronde » : 1, 2 ou 5 × une puissance de 10
+niceSize(float raw) =&gt;
+    mag = math.pow(10, math.floor(math.log10(raw)))
+    n = raw / mag
+    nice = n &lt; 1.5 ? 1.0 : n &lt; 3.5 ? 2.0 : n &lt; 7.5 ? 5.0 : 10.0
+    math.max(syminfo.mintick, nice * mag)
+
+if timeframe.in_seconds(ltf) &gt;= timeframe.in_seconds()
+    runtime.error(&quot;Footprint : choisis une unité de temps des données plus petite que celle du graphique (réglage ①).&quot;)
+
+// ═════════════════════════════ DONNÉES ═════════════════════════════
+
+[iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, ltf, [open, high, low, close, volume])
+atrv = ta.atr(50)
+
+var float rs = na              // taille d&#x27;une ligne, fixée une fois pour toute la fenêtre affichée
+inWindow = last_bar_index - bar_index &lt; nBars
+
+if inWindow and na(rs)
+    rs := rowMode == &quot;Manuelle&quot; and rowManual &gt; 0 ? rowManual : niceSize(nz(atrv, high - low) / rowsAuto)
+
+// ═════════════════════════════ CALCUL + DESSIN ═════════════════════════════
+
+if inWindow and not na(rs) and array.size(iV) &gt; 0
+    baseRow = int(math.floor(low / rs))
+    nRows   = int(math.floor(high / rs)) - baseRow + 1
+
+    if nRows &lt;= 80
+        bids = array.new_float(nRows, 0.0)
+        asks = array.new_float(nRows, 0.0)
+
+        // Chaque bougie intrabar répartit son volume sur les lignes qu&#x27;elle traverse.
+        // Part acheteuse = position de la clôture dans sa mèche (clôture en haut = acheteurs).
+        for i = 0 to array.size(iV) - 1
+            h = iH.get(i)
+            l = iL.get(i)
+            c = iC.get(i)
+            o = iO.get(i)
+            v = iV.get(i)
+            if na(v) or v &lt;= 0
+                if noVol == &quot;Ne rien afficher&quot;
+                    continue
+                v := 1.0
+            buyFrac = h &gt; l ? (c - l) / (h - l) : c &gt; o ? 1.0 : c &lt; o ? 0.0 : 0.5
+            r0 = math.max(0, int(math.floor(l / rs)) - baseRow)
+            r1 = math.min(nRows - 1, int(math.floor(h / rs)) - baseRow)
+            if r1 &gt;= r0
+                k = r1 - r0 + 1
+                for r = r0 to r1
+                    asks.set(r, asks.get(r) + v * buyFrac / k)
+                    bids.set(r, bids.get(r) + v * (1 - buyFrac) / k)
+
+        totB = bids.sum()
+        totA = asks.sum()
+
+        // POC
+        poc = 0
+        for r = 0 to nRows - 1
+            if bids.get(r) + asks.get(r) &gt; bids.get(poc) + asks.get(poc)
+                poc := r
+
+        // Positions horizontales à l&#x27;intérieur de la bougie
+        tf = timeframe.in_seconds() * 1000
+        xC  = int(time + 0.10 * tf)   // bougie fine
+        xB0 = int(time + 0.18 * tf)   // colonne bid
+        xB1 = int(time + 0.52 * tf)
+        xA  = int(time + 0.70 * tf)   // colonne ask
+        xP1 = int(time + 0.90 * tf)   // fin du cadre POC
+
+        if drawCdl
+            cc = close &gt;= open ? cBuy : cSell
+            line.new(xC, high, xC, low, xloc = xloc.bar_time, color = cc, width = 1)
+            line.new(xC, open, xC, close == open ? close + syminfo.mintick : close, xloc = xloc.bar_time, color = cc, width = 5)
+
+        if totA + totB &gt; 0
+            for r = 0 to nRows - 1
+                b   = bids.get(r)
+                a   = asks.get(r)
+                lo  = (baseRow + r) * rs
+                mid = lo + rs / 2
+
+                askImb = r &gt; 0 and a &gt;= imbMin and a &gt; 0 and a &gt;= imbPct / 100 * bids.get(r - 1)
+                bidImb = r &lt; nRows - 1 and b &gt;= imbMin and b &gt; 0 and b &gt;= imbPct / 100 * asks.get(r + 1)
+
+                // Bid (gauche) dans une boîte, Ask (droite) dans un label : double la capacité d&#x27;affichage
+                box.new(xB0, lo + rs, xB1, lo, xloc = xloc.bar_time, border_color = NONE, bgcolor = NONE, text = fmt(b), text_size = sz, text_color = bidImb ? cSell : cTxt, text_halign = text.align_right, text_valign = text.align_center)
+                label.new(xA, mid, fmt(a), xloc = xloc.bar_time, color = NONE, style = label.style_label_center, textcolor = askImb ? cBuy : cTxt, size = sz)
+
+            if showPoc
+                pLo = (baseRow + poc) * rs
+                box.new(xB0, pLo + rs, xP1, pLo, xloc = xloc.bar_time, border_color = cPoc, border_width = 1, bgcolor = NONE)
+
+            if showDel
+                d = totA - totB
+                label.new(xA, low - rs * 1.2, &quot;Δ &quot; + (d &gt; 0 ? &quot;+&quot; : &quot;&quot;) + fmt(d) + &quot;\nV &quot; + fmt(totA + totB), xloc = xloc.bar_time, color = NONE, style = label.style_label_center, textcolor = d &gt;= 0 ? cBuy : cSell, size = sz)
+        else if barstate.islast
+            label.new(bar_index, high, &quot;Pas de volume sur ce symbole&quot;, color = NONE, textcolor = cSell, style = label.style_label_down)
+</textarea>
+  </section>
+</main>
+<script>
+{
+for (const btn of document.querySelectorAll('button[data-t]')) {
+  btn.addEventListener('click', async () => {
+    const id = btn.dataset.t, ta = document.getElementById(id), ok = document.getElementById('ok-' + id);
+    try { await navigator.clipboard.writeText(ta.value); ok.textContent = 'Copié ! Va le coller dans Goldwick.'; }
+    catch (e) { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); ok.textContent = 'Le texte est sélectionné : appuie sur Copier dans le menu.'; }
+  });
+}
+}
+</script>
+</body>
+</html>

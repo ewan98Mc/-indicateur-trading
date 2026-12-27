@@ -1,0 +1,39 @@
+{
+  "capitalSol": 1,
+  "positionSizeSol": 0.05,
+  "maxOpenPositions": 5,
+  "maxDailyLossSol": 0.2,
+
+  "copyDelayMs": 2000,
+  "feePct": 1.25,
+  "priorityFeeSol": 0.0005,
+
+  "minLeaderBuySol": 0.3,
+  "minMarketCapSol": 30,
+  "maxMarketCapSol": 400,
+  "maxChaseRatio": 1.3,
+
+  "takeProfitX": 2.0,
+  "stopLossPct": 35,
+  "trailingStartX": 1.5,
+  "trailingDropPct": 30,
+  "maxHoldMin": 30,
+  "exitWhenLeaderSellsPct": 50,
+
+  "leaderCount": 10,
+  "leaderLookbackHours": 48,
+  "leaderMinCopies": 5,
+  "leaderMinWinRatePct": 50,
+  "manualLeaders": [],
+
+  "solanaWs": "wss://api.mainnet-beta.solana.com",
+  "commitment": "confirmed",
+  "reconnectSec": 30,
+  "staleFeedMs": 5000,
+  "forgetWalletHours": 6,
+
+  "tokenWatchMin": 45,
+  "maxWatchedTokens": 3000,
+
+  "dashboardPort": 8787
+}
