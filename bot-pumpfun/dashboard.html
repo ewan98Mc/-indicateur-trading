@@ -75,7 +75,8 @@ async function tick(){
   try{d=await (await fetch('/api/state',{cache:'no-store'})).json()}
   catch(e){$('conn').innerHTML='<span class="dot"></span>Bot arrêté ? (relance node bot.js)';return}
   const on=d.conn.status==='connecté';
-  $('conn').innerHTML=`<span class="dot ${on?'on':''}"></span>${d.conn.status} · ${d.watched} tokens surveillés · ${d.conn.msgs} messages`;
+  $('conn').innerHTML=`<span class="dot ${on?'on':''}"></span>${d.conn.status} · ${d.watched} tokens · ${d.conn.trades} trades lus · retard ${(d.conn.lagMs/1000).toFixed(1)} s · ${d.conn.gaps} coupures (${Math.round(d.conn.gapMs/1000)} s)`+(d.conn.error?' · <b id="cerr"></b>':'');
+  if(d.conn.error)$('cerr').textContent=d.conn.error;
   $('eq').textContent=d.equity.toFixed(4)+' SOL'; $('eq2').textContent='départ '+d.capital+' SOL';
   $('pt').textContent=sol(d.pnlTotal); $('pt').className=cls(d.pnlTotal);
   $('pt2').textContent=(d.pnlTotal/d.capital*100).toFixed(1)+' %';

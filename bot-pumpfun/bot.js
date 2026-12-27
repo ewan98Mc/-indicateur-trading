@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // Bot de copy-trading pump.fun — MODE SIMULATION (paper trading).
 // Aucune clé privée, aucun wallet, aucune transaction réelle.
-// Données : flux public PumpPortal (WebSocket). Node 22+ requis, aucune dépendance.
+// Données : blockchain Solana, accès public (WebSocket). Node 22+ requis, aucune dépendance.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 
 const DIR = __dirname;
 const DATA = path.join(DIR, 'data');
 const STATE_FILE = path.join(DATA, 'state.json');
 const JOURNAL = path.join(DATA, 'journal.csv');
-const WS_URL = process.env.PUMP_WS || 'wss://pumpportal.fun/api/data';
+const PUMP_PROGRAM = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P';
 
 if (typeof WebSocket === 'undefined') {
   console.error('Node 22 ou plus récent est nécessaire (node -v). Télécharge-le sur nodejs.org.');
@@ -25,6 +26,7 @@ let cfg = { ...DEFAULTS };
 const localCfg = path.join(DIR, 'config.local.json'); // réglages perso, non versionnés
 if (fs.existsSync(localCfg)) cfg = { ...cfg, ...JSON.parse(fs.readFileSync(localCfg, 'utf8')) };
 if (process.env.DASH_PORT) cfg.dashboardPort = +process.env.DASH_PORT;
+const WS_URL = process.env.SOLANA_WS || cfg.solanaWs;
 const FEE = cfg.feePct / 100;
 
 fs.mkdirSync(DATA, { recursive: true });
@@ -51,8 +53,8 @@ if (process.argv.includes('--reset')) {
   log('Remise à zéro : ' + cfg.capitalSol + ' SOL fictifs');
 }
 
-const tokens = new Map();     // mint -> { vS, vT, pool, name, symbol, mcap, last, sub }
-const holdings = new Map();   // wallet|mint -> tokens détenus (d'après newTokenBalance)
+const tokens = new Map();     // mint -> { vS, vT, pool, name, symbol, mcap, last, seq }
+const holdings = new Map();   // wallet|mint -> tokens détenus (déduits des trades vus)
 const shadows = new Map();    // wallet|mint -> { t, entry, pending }
 let leaders = [];             // [{ wallet, score, n, win, avg }]
 let leaderSet = new Set();
@@ -60,9 +62,12 @@ let leaderSet = new Set();
 for (const [m, p] of Object.entries(S.positions)) {
   if (p.pending) { delete S.positions[m]; continue; }
   p.closing = false;
-  tokens.set(m, { sub: true, symbol: p.symbol, name: p.name, last: now() });
+  tokens.set(m, { symbol: p.symbol, name: p.name, last: now() });
 }
-let conn = { status: 'déconnecté', since: now(), msgs: 0, lastMsg: 0 };
+let conn = {
+  status: 'déconnecté', since: now(), msgs: 0, lastMsg: 0, trades: 0, error: null, lagMs: 4000,
+  drops: 0, gaps: 0, gapMs: 0, lifeMs: 0, breaks: 0, skipped: 0, badEvents: 0,
+};
 
 function log(m) {
   const line = new Date().toLocaleTimeString('fr-FR') + '  ' + m;
@@ -75,69 +80,155 @@ const price = (tk) => tk.vS / tk.vT;                                  // SOL par
 const buyOut = (tk, sol) => tk.vT - (tk.vS * tk.vT) / (tk.vS + sol * (1 - FEE));
 const sellOut = (tk, tok) => (tk.vS - (tk.vS * tk.vT) / (tk.vT + tok)) * (1 - FEE);
 
-// ---------- WebSocket PumpPortal ----------
-let ws = null, backoff = 1000;
-const pendingSubs = [];
+// ---------- Lecture directe de la blockchain Solana ----------
+// On reçoit les journaux de toutes les transactions pump.fun et on y décode les achats/ventes.
+const A58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58(buf) {
+  let n = BigInt('0x' + buf.toString('hex')), s = '';
+  while (n) { s = A58[Number(n % 58n)] + s; n /= 58n; }
+  for (const x of buf) { if (x) break; s = '1' + s; }
+  return s;
+}
+const disc = (name) => crypto.createHash('sha256').update('event:' + name).digest().subarray(0, 8);
+const D_TRADE = disc('TradeEvent'), D_CREATE = disc('CreateEvent');
+const SUPPLY = 1e9;                // 1 milliard de tokens par memecoin
+const CURVE_K = 30 * 1073e6;       // courbe standard : 30 SOL × 1,073 milliard de tokens virtuels
 
-function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else pendingSubs.push(o); }
-function subTokens(keys) { for (let i = 0; i < keys.length; i += 100) send({ method: 'subscribeTokenTrade', keys: keys.slice(i, i + 100) }); }
-function unsubTokens(keys) { for (let i = 0; i < keys.length; i += 100) send({ method: 'unsubscribeTokenTrade', keys: keys.slice(i, i + 100) }); }
+function decodeEvent(b) {
+  const d = b.subarray(0, 8);
+  if (d.equals(D_TRADE) && b.length >= 129) {
+    const vS = Number(b.readBigUInt64LE(97)) / 1e9, vT = Number(b.readBigUInt64LE(105)) / 1e6;
+    // Tokens échangés contre autre chose que du SOL, ou courbe spéciale : prix non comparables, on écarte.
+    if (!vS || !vT || Math.abs(vS * vT / CURVE_K - 1) > 0.02) { conn.skipped++; return null; }
+    return {
+      mint: b58(b.subarray(8, 40)), txType: b[56] === 1 ? 'buy' : 'sell',
+      traderPublicKey: b58(b.subarray(57, 89)),
+      solAmount: Number(b.readBigUInt64LE(40)) / 1e9, tokenAmount: Number(b.readBigUInt64LE(48)) / 1e6,
+      vSolInBondingCurve: vS, vTokensInBondingCurve: vT, marketCapSol: vS / vT * SUPPLY,
+      pool: b.readBigUInt64LE(121) === 0n ? 'migré' : 'pump', ts: Number(b.readBigInt64LE(89)),
+    };
+  }
+  if (d.equals(D_CREATE)) {
+    let o = 8;
+    const str = () => { const n = b.readUInt32LE(o); const s = b.toString('utf8', o + 4, o + 4 + n); o += 4 + n; return s; };
+    const name = str(), symbol = str(); str();
+    return { mint: b58(b.subarray(o, o + 32)), txType: 'create', name, symbol, pool: 'pump' };
+  }
+  return null;
+}
+
+// Ne garde que les données écrites par pump.fun lui-même : un autre programme pourrait imiter ses événements.
+function pumpEvents(logs) {
+  const stack = [], out = [];
+  for (const l of logs) {
+    if (l.startsWith('Program data: ')) {
+      if (stack[stack.length - 1] !== PUMP_PROGRAM) continue;
+      try { const e = decodeEvent(Buffer.from(l.slice(14), 'base64')); if (e) out.push(e); } catch { conn.badEvents++; }
+      continue;
+    }
+    const m = /^Program (\w+) (invoke \[\d+\]|success$|failed)/.exec(l);
+    if (!m) continue;
+    if (m[2].startsWith('invoke')) stack.push(m[1]); else stack.pop();
+  }
+  return out;
+}
+
+let ws = null, backoff = 1000, gapSeq = 0, retryTimer = null;
+let seen = new Set(), seenOld = new Set();     // signatures déjà traitées (deux connexions se chevauchent)
+const stale = () => now() - conn.lastMsg > cfg.staleFeedMs;
 
 function connect() {
-  conn.status = 'connexion…';
-  ws = new WebSocket(WS_URL);
-  ws.onopen = () => {
-    conn = { ...conn, status: 'connecté', since: now() };
-    backoff = 1000;
-    log('Connecté au flux pump.fun (' + WS_URL + ')');
-    pendingSubs.length = 0;
-    send({ method: 'subscribeNewToken' });
-    const watched = [...tokens.entries()].filter(([, t]) => t.sub).map(([m]) => m);
-    if (watched.length) subTokens(watched);
-    if (cfg.manualLeaders.length) send({ method: 'subscribeAccountTrade', keys: cfg.manualLeaders });
+  clearTimeout(retryTimer); retryTimer = null;
+  if (!ws) conn.status = 'connexion…';
+  const w = new WebSocket(WS_URL);
+  const born = now();
+  let live = false;
+  const giveUp = setTimeout(() => { if (!live) w.close(); }, 15000);
+  w.onopen = () => w.send(JSON.stringify({
+    jsonrpc: '2.0', id: 1, method: 'logsSubscribe',
+    params: [{ mentions: [PUMP_PROGRAM] }, { commitment: cfg.commitment }],
+  }));
+  w.onmessage = (ev) => {
+    let j; try { j = JSON.parse(ev.data); } catch { return; }
+    if (j.error) {
+      conn.error = 'Solana refuse : ' + (j.error.message || JSON.stringify(j.error));
+      log(conn.error); return w.close();
+    }
+    const v = j.params && j.params.result && j.params.result.value;
+    if (!v) return;
+    if (!live) {                                // la nouvelle connexion reçoit : on lâche l'ancienne
+      live = true; clearTimeout(giveUp);
+      const old = ws; ws = w;
+      if (old) { old.retired = true; setTimeout(() => old.close(), 2000); }
+      else {
+        const hole = conn.lastMsg ? now() - conn.lastMsg : 0;
+        if (hole) { conn.gaps++; conn.gapMs += hole; gapSeq++; }
+        if (!conn.lastMsg || hole > 5000) log('Connecté à Solana (' + new URL(WS_URL).host + ')');
+      }
+      conn.status = 'connecté'; conn.since = now(); conn.error = null; backoff = 1000;
+    }
+    conn.lastMsg = now();
+    if (v.err || seen.has(v.signature) || seenOld.has(v.signature)) return;
+    seen.add(v.signature);
+    if (seen.size > 20000) { seenOld = seen; seen = new Set(); }
+    conn.msgs++;
+    for (const e of pumpEvents(v.logs || [])) {
+      if (e.txType !== 'create') { conn.trades++; conn.lagMs = conn.lagMs * 0.99 + (now() - e.ts * 1000) * 0.01; }
+      try { onMsg(e); } catch (err) { log('Erreur traitement : ' + err.message); }
+    }
   };
-  ws.onmessage = (ev) => {
-    conn.msgs++; conn.lastMsg = now();
-    let m; try { m = JSON.parse(ev.data); } catch { return; }
-    try { onMsg(m); } catch (e) { log('Erreur traitement : ' + e.message); }
+  w.onerror = (e) => { if (!live && !ws) conn.error = 'Connexion impossible : ' + (e.message || 'réseau ou limite de Solana'); };
+  w.onclose = () => {
+    clearTimeout(giveUp);
+    if (w.retired || (ws && ws !== w)) return;  // relève normale, ou relève ratée mais l'ancienne tient
+    if (ws === w) { ws = null; conn.drops++; conn.lifeMs = now() - born; }
+    conn.status = 'déconnecté'; conn.since = now();
+    if (retryTimer) return;
+    if (backoff > 1000) log('Flux coupé, nouvel essai dans ' + Math.round(backoff / 1000) + ' s');
+    retryTimer = setTimeout(connect, live ? 100 : backoff);
+    if (!live) backoff = Math.min(backoff * 2, 30000);
   };
-  ws.onclose = () => {
-    conn = { ...conn, status: 'déconnecté', since: now() };
-    log('Flux coupé, reconnexion dans ' + Math.round(backoff / 1000) + ' s');
-    setTimeout(connect, backoff);
-    backoff = Math.min(backoff * 2, 30000);
-  };
-  ws.onerror = () => {};
+}
+setInterval(() => { if (ws) connect(); }, cfg.reconnectSec * 1000);   // relève avant que le serveur ne coupe
+setInterval(() => { if (ws && now() - conn.lastMsg > 10000) { log('Plus de données depuis 10 s, reconnexion'); ws.close(); } }, 5000);
+
+// Des trades ont été ratés sur ce token pendant une coupure : ses copies fantômes ne sont plus fiables.
+function forgetToken(mint) {
+  for (const map of [shadows, holdings]) for (const k of map.keys()) if (k.endsWith('|' + mint)) map.delete(k);
 }
 
 function onMsg(m) {
-  if (!m || !m.mint || !m.txType) return;     // messages de confirmation, etc.
-  const tk = tokens.get(m.mint) || { name: m.name, symbol: m.symbol, sub: false };
-  if (m.vSolInBondingCurve && m.vTokensInBondingCurve) { tk.vS = +m.vSolInBondingCurve; tk.vT = +m.vTokensInBondingCurve; }
+  if (!m || !m.mint || !m.txType) return;
+  const tk = tokens.get(m.mint) || {};
+  if (m.vTokensInBondingCurve) {
+    const vT = +m.vTokensInBondingCurve;
+    if (tk.vT) {
+      const want = tk.vT + (m.txType === 'buy' ? -m.tokenAmount : m.tokenAmount);
+      if (Math.abs(want - vT) > 1) { conn.breaks++; if (tk.seq !== gapSeq) forgetToken(m.mint); }
+    }
+    tk.seq = gapSeq;
+    tk.vS = +m.vSolInBondingCurve; tk.vT = vT;
+  }
   if (m.marketCapSol) tk.mcap = +m.marketCapSol;
   if (m.name) tk.name = m.name;
   if (m.symbol) tk.symbol = m.symbol;
   if (m.pool) tk.pool = m.pool;
   tk.last = now();
   tokens.set(m.mint, tk);
-
-  if (m.txType === 'create') {
-    if (!tk.sub) { tk.sub = true; subTokens([m.mint]); }
-    if (tokens.size > cfg.maxWatchedTokens) pruneTokens(true);
-  }
-  if (!tk.vS) return;
+  if (tokens.size > cfg.maxWatchedTokens) pruneTokens(true);
+  if (m.txType === 'create' || !tk.vS) return;
 
   const w = m.traderPublicKey;
   const key = w + '|' + m.mint;
   const sol = +m.solAmount || 0;
   const amt = +m.tokenAmount || 0;
   const before = holdings.get(key) || 0;
-  const after = m.newTokenBalance != null ? +m.newTokenBalance : (m.txType === 'sell' ? Math.max(0, before - amt) : before + amt);
+  const after = m.txType === 'sell' ? Math.max(0, before - amt) : before + amt;
   if (after > 0) holdings.set(key, after); else holdings.delete(key);
 
-  if (m.txType === 'buy' || m.txType === 'create') {
+  if (m.txType === 'buy') {
     if (w && before === 0 && after > 0) startShadow(w, m.mint);
-    if (m.txType === 'buy' && leaderSet.has(w) && sol >= cfg.minLeaderBuySol) tryCopyBuy(w, m.mint, sol, amt);
+    if (leaderSet.has(w) && sol >= cfg.minLeaderBuySol) tryCopyBuy(w, m.mint, sol, amt);
   } else if (m.txType === 'sell' && w) {
     const held = before > 0 ? before : after + amt;
     const frac = held > 0 ? amt / held : 1;
@@ -200,7 +291,9 @@ function rankLeaders() {
   const out = [];
   for (const [w, st] of Object.entries(S.wallets)) {
     st.copies = st.copies.filter((c) => c.t >= since);
-    if (!st.copies.length) { delete S.wallets[w]; continue; }
+    // tout pump.fun passe ici : on oublie vite les wallets peu actifs, sinon la mémoire gonfle
+    const idle = st.copies.length < cfg.leaderMinCopies && now() - st.last > cfg.forgetWalletHours * 3600e3;
+    if (!st.copies.length || idle) { delete S.wallets[w]; continue; }
     const n = st.copies.length;
     if (n < cfg.leaderMinCopies) continue;
     const win = st.copies.filter((c) => c.r > 0).length / n;
@@ -232,6 +325,9 @@ function tryCopyBuy(leader, mint, leaderSol, leaderTok) {
   const leaderPrice = leaderTok > 0 ? leaderSol / leaderTok : price(tk);
   S.positions[mint] = { mint, pending: true, leader, t: now() };   // réserve la place
   setTimeout(() => {
+    const drop = (r) => { delete S.positions[mint]; why(r); };
+    if (stale()) return drop('flux coupé au moment de copier');
+    if (tk.pool !== 'pump') return drop('plus sur la courbe pump.fun');
     const p = price(tk);
     if (p > leaderPrice * cfg.maxChaseRatio) {
       delete S.positions[mint];
@@ -257,7 +353,7 @@ function value(pos) {
 
 function checkExit(mint) {
   const pos = S.positions[mint];
-  if (!pos || pos.pending || pos.closing) return;
+  if (!pos || pos.pending || pos.closing || stale()) return;   // pas de vente sur un prix périmé
   const tk = tokens.get(mint);
   if (!tk || !tk.vS) return;
   const p = price(tk);
@@ -304,9 +400,7 @@ function pruneTokens(force) {
     list.sort((a, b) => a[1].last - b[1].last);
     drop = list.slice(0, tokens.size - cfg.maxWatchedTokens + 200);
   }
-  const unsub = [];
-  for (const [m, t] of drop) { if (t.sub) unsub.push(m); tokens.delete(m); }
-  if (unsub.length) unsubTokens(unsub);
+  for (const [m] of drop) tokens.delete(m);
   const alive = new Set(tokens.keys());
   for (const k of holdings.keys()) if (!alive.has(k.split('|')[1])) holdings.delete(k);
   // copies fantômes trop vieilles : on clôt au dernier prix connu
@@ -336,7 +430,7 @@ function short(a) { return a ? a.slice(0, 4) + '…' + a.slice(-4) : '?'; }
 setInterval(() => { for (const m of Object.keys(S.positions)) checkExit(m); }, 1000);
 setInterval(rankLeaders, 60e3);
 setInterval(() => pruneTokens(false), 60e3);
-setInterval(save, 10e3);
+setInterval(save, 30e3);
 
 // ---------- Tableau de bord local ----------
 function snapshot() {

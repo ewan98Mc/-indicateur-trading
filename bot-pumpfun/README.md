@@ -6,7 +6,7 @@ Aucun wallet, aucune clé privée, aucune vraie transaction. Le but : voir sur 1
 ## Lancer sur le Mac
 
 1. Installer **Node.js 22 ou plus** : https://nodejs.org (bouton « LTS »).
-2. Récupérer le dossier `bot-pumpfun` (télécharger le repo en ZIP depuis GitHub, branche `claude/bold-cray-urnfib`).
+2. Récupérer le dossier `bot-pumpfun` (télécharger le repo en ZIP depuis GitHub, branche `claude/awesome-feynman-a6ggyt`).
 3. Ouvrir le Terminal dans ce dossier puis taper :
    ```
    node bot.js
@@ -17,8 +17,8 @@ Laisser le Terminal ouvert (le Mac ne doit pas se mettre en veille). `Ctrl + C` 
 
 ## Comment il choisit les traders
 
-1. Il écoute **tous** les achats/ventes sur pump.fun (flux public PumpPortal).
-2. Pour chaque wallet, il note ce qu'aurait donné une copie : on achète **2 s après** lui (retard réaliste), on revend 2 s après qu'il vende, frais compris.
+1. Il écoute **tous** les achats/ventes sur pump.fun payés en SOL, lus directement sur la blockchain Solana (accès public gratuit, sans clé ni wallet).
+2. Pour chaque wallet, il note ce qu'aurait donné une copie : on achète **2 s après** lui (en plus des 3 à 6 s de retard du flux gratuit), on revend 2 s après qu'il vende, frais compris.
 3. Les **10 wallets** les plus rentables sur 48 h (au moins 5 trades, au moins 50 % gagnants) deviennent les traders suivis. Le classement est refait chaque minute.
 
 Il faut donc **30 min à quelques heures** avant le premier trade : le bot doit d'abord observer.
@@ -37,6 +37,8 @@ Il faut donc **30 min à quelques heures** avant le premier trade : le bot doit 
 | `stopLossPct` | 35 | vente à −35 % |
 | `trailingStartX` / `trailingDropPct` | 1,5 / 30 | stop suiveur dès ×1,5 |
 | `maxHoldMin` | 30 | sortie forcée après 30 min |
+| `reconnectSec` | 30 | renouvelle la connexion avant que Solana ne la coupe |
+| `solanaWs` | accès public | adresse du flux Solana ; un accès privé avec clé se met dans `config.local.json` |
 | `manualLeaders` | [] | wallets à copier en plus (adresses) |
 
 Pour tes réglages perso, crée `config.local.json` avec seulement les lignes à changer (il n'est pas envoyé sur GitHub).
@@ -45,6 +47,13 @@ Pour tes réglages perso, crée `config.local.json` avec seulement les lignes à
 
 - `data/state.json` : l'état du portefeuille fictif.
 - `data/journal.csv` : chaque trade (s'ouvre dans Numbers / Excel, séparateur `;`).
+
+## Connexion internet
+
+- Le bot reçoit **environ 50 Go par jour** : utilise une box, jamais un partage de connexion 4G/5G.
+- En haut du tableau de bord : le nombre de trades lus, le retard et les coupures. Si « trades lus » n'augmente pas, le message d'erreur s'affiche à côté.
+- Les tokens échangés contre autre chose que du SOL, ou sur une courbe spéciale, sont ignorés.
+- L'accès public de Solana est gratuit mais sans garantie : il peut être ralenti ou limité.
 
 ## À savoir
 

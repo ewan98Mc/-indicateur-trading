@@ -26,6 +26,12 @@
   "leaderMinWinRatePct": 50,
   "manualLeaders": [],
 
+  "solanaWs": "wss://api.mainnet-beta.solana.com",
+  "commitment": "confirmed",
+  "reconnectSec": 30,
+  "staleFeedMs": 5000,
+  "forgetWalletHours": 6,
+
   "tokenWatchMin": 45,
   "maxWatchedTokens": 3000,
 
